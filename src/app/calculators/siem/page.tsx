@@ -92,7 +92,9 @@ function calcTCO(p: SIEMPlatform, gbPerDay: number, agents: number, retentionDay
   if (p.model === 'per-gb') {
     // Splunk: per GB/day annualized to monthly
     if (p.name.includes('Splunk')) {
-      licenseCost = gbPerDay * p.pricePerGB!; // per GB/day × daily volume
+      // 100-199 GB/day band runs cheaper: platform $1,012.00 + ES $759.00 = $1,771.00/GB-day-year -> $147.58/GB-day-month (S1/S3, sourced 2026-11-27)
+      const splunkBandRate = gbPerDay >= 100 ? 147.58 : p.pricePerGB!;
+      licenseCost = gbPerDay * splunkBandRate;
     } else {
       // Sentinel commitment tier: 100+ GB/day at $296/day = $2.96/GB effective (sourced 2026-11-27)
       const commitmentTier = p.name.includes('Sentinel') && gbPerDay >= 100;
