@@ -6,6 +6,8 @@ The site focuses on AWS, Azure, and GCP cost optimization with real ROI numbers 
 
 ## Guides
 
+- [The SOC Efficiency Crisis: Why Your Team is Drowning in Alerts](https://costnimbus.com/article/soc-efficiency-crisis-alert-fatigue): SOC teams process 960+ alerts daily with 84% being duplicates or false positives. Here's what actually works to reduce alert noise without creating blind spots.
+- [Why Your SOC Needs AI Agents (But You're Probably Doing It Wrong)](https://costnimbus.com/article/soc-needs-ai-agents-2026): The agentic SOC trend is real. Here's how to implement AI agents without burning your budget or your analysts — practical use cases that actually work.
 - [Cloudflare R2 vs S3: The Real Cost Comparison Engineers Need](https://costnimbus.com/article/cloudflare-r2-vs-s3-cost-comparison): $90/TB egress on S3 vs $0 on R2. I analyzed the pricing, hidden costs, and tradeoffs so you can choose the right object storage for your workload.
 - [AI API Pricing Comparison: OpenAI vs Anthropic vs Google vs Open Source in 2026](https://costnimbus.com/article/ai-api-pricing-comparison-2026): AI API costs are the fastest-growing line item for teams shipping AI features. Most teams pick a provider and never compare again. Here's what that costs you — and how to pick the right model for every workload.
 - [Arctic Wolf's Aurora Agentic SOC: What MDR's Biggest Player Going AI-Native Actually Costs](https://costnimbus.com/article/arctic-wolf-agentic-soc-analysis): Arctic Wolf just claimed 'the world's largest commercial Agentic SOC' at RSAC 2026 — and existing customers get it at no extra charge. Here's what that means for your SOC budget, and whether MDR-native AI beats purpose-built agentic vendors on cost and capability.
