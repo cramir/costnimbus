@@ -62,6 +62,28 @@ function escapeXml(str) {
 }
 
 // ── Generate RSS feed ──
+// One <item> per article. pubDate and category are omitted when the
+// frontmatter value is missing or unparseable, so the feed stays valid
+// XML (scripts/verify-feed.mjs enforces the rest).
+function itemXml(a) {
+  const date = a.publishDate ? new Date(a.publishDate) : null;
+  const lines = [
+    '    <item>',
+    `      <title>${escapeXml(a.title)}</title>`,
+    `      <link>${SITE_URL}/article/${a.slug}/</link>`,
+    `      <guid isPermaLink="true">${SITE_URL}/article/${a.slug}/</guid>`,
+    `      <description>${escapeXml(a.description)}</description>`,
+  ];
+  if (date && !isNaN(date.getTime())) {
+    lines.push(`      <pubDate>${date.toUTCString()}</pubDate>`);
+  }
+  if (a.category) {
+    lines.push(`      <category>${escapeXml(a.category)}</category>`);
+  }
+  lines.push('    </item>');
+  return lines.join('\n');
+}
+
 function generateRSS(articles) {
   const now = new Date().toUTCString();
   const rss = `<?xml version="1.0" encoding="UTF-8"?>
@@ -73,18 +95,7 @@ function generateRSS(articles) {
     <language>en-us</language>
     <lastBuildDate>${now}</lastBuildDate>
     <atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>
-${articles
-  .map(
-    (a) => `    <item>
-      <title>${escapeXml(a.title)}</title>
-      <link>${SITE_URL}/article/${a.slug}/</link>
-      <guid isPermaLink="true">${SITE_URL}/article/${a.slug}/</guid>
-      <description>${escapeXml(a.description)}</description>
-      <pubDate>${new Date(a.publishDate).toUTCString()}</pubDate>
-      <category>${escapeXml(a.category)}</category>
-    </item>`
-  )
-  .join('\n')}
+${articles.map(itemXml).join('\n')}
   </channel>
 </rss>
 `;

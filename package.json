@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/generate-build-assets.mjs && next build",
+    "build": "node scripts/generate-build-assets.mjs && node scripts/verify-feed.mjs && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "verify:feed": "node scripts/verify-feed.mjs"
   },
   "dependencies": {
     "@types/js-yaml": "^4.0.9",
