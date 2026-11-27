@@ -30,7 +30,7 @@ const PLATFORMS: SIEMPlatform[] = [
     color: '#65A637',
     logo: '🟢',
     model: 'per-gb',
-    pricePerGB: 150,       // Splunk licenses per GB/day ~$150-300/GB/day annualized → per GB ingested
+    pricePerGB: 206.62,    // Splunk Cloud list, 50-99 GB/day band incl. Enterprise Security: (platform $1,265.00 + ES $1,214.40)/12 per GB-day-month. Sourced 2026-11-27 (S1/S3). 100-199 band: $147.58
     retentionModel: 'included',
     fteCostFraction: 40,   // 40 hrs/month
     storagePricePerGBMonth: 0,
@@ -44,13 +44,13 @@ const PLATFORMS: SIEMPlatform[] = [
     color: '#00A4EF',
     logo: '🔵',
     model: 'per-gb',
-    pricePerGB: 2.76,      // Commitment tiers start ~$2.46/GB; pay-as-you-go $2.76/GB
+    pricePerGB: 4.30,      // Pay-as-you-go $4.30/GB (Microsoft Learn + Spectrum, sourced 2026-11-27). Commitment tier at 100+ GB/day: $2.96/GB effective, applied in calcTCO
     retentionModel: 'extra',
     fteCostFraction: 20,
-    storagePricePerGBMonth: 0.023, // Log Analytics basic retention after 90 days
+    storagePricePerGBMonth: 0.10, // Long-term retention beyond the included 90 days (Microsoft Learn, sourced 2026-11-27)
     retentionIncludedDays: 90,
     tagline: 'Native Azure SIEM — great if already in Microsoft stack',
-    hiddenCosts: ['Log Analytics workspace charges', 'Data connector licensing (M365 E5)', 'Azure Monitor costs', 'Long-term retention ($0.023/GB/mo after 90 days)'],
+    hiddenCosts: ['Log Analytics workspace charges', 'Data connector licensing (M365 E5)', 'Azure Monitor costs', 'Long-term retention ($0.10/GB/mo after 90 days)'],
     strengths: ['Native Microsoft integration', 'KQL query language', 'Built-in SOAR (Playbooks)', 'UEBA included'],
   },
   {
@@ -94,7 +94,9 @@ function calcTCO(p: SIEMPlatform, gbPerDay: number, agents: number, retentionDay
     if (p.name.includes('Splunk')) {
       licenseCost = gbPerDay * p.pricePerGB!; // per GB/day × daily volume
     } else {
-      licenseCost = gbPerMonth * p.pricePerGB!;
+      // Sentinel commitment tier: 100+ GB/day at $296/day = $2.96/GB effective (sourced 2026-11-27)
+      const commitmentTier = p.name.includes('Sentinel') && gbPerDay >= 100;
+      licenseCost = gbPerMonth * (commitmentTier ? 2.96 : p.pricePerGB!);
     }
   } else if (p.model === 'per-host') {
     licenseCost = agents * p.pricePerHost!;
