@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "site": "https://costnimbus.com",
+  "page": "/calculators/siem/",
+  "repoFile": "src/app/calculators/siem/page.tsx",
+  "markers": [
+    { "label": "Splunk Cloud 50-99 GB/day band, per GB-day-month", "value": "206.62" },
+    { "label": "Splunk Cloud 100-199 GB/day band, per GB-day-month", "value": "147.58" },
+    { "label": "Sentinel pay-as-you-go per GB", "value": "4.30" },
+    { "label": "Sentinel commitment tier effective per GB (100+ GB/day)", "value": "2.96" },
+    { "label": "Long-term retention per GB-month", "value": "0.10" }
+  ],
+  "feed": "/feed.xml"
+}
