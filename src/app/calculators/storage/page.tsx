@@ -1,69 +1,27 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useSyncExternalStore } from 'react';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
 
-interface StoragePricing {
-  name: string;
-  color: string;
-  storagePerGB: number;       // $/GB/month
-  egressPerGB: number;        // $/GB egress
-  getRequestPer10k: number;   // $/10k GET
-  putRequestPer1k: number;    // $/1k PUT
-  freeEgressGB: number;       // free egress monthly
-  freeStorageGB: number;      // free tier storage
-  notes: string;
-  logo: string;
-}
+import { BACKBLAZE_B2_STORAGE_RATE, backblazeB2Cost, defaultR2Rate, formatMonthlyUsd, R2_STANDARD_RATES, r2StandardCost, s3Estimate, type R2Rate } from './pricing';
 
-const PROVIDERS: StoragePricing[] = [
-  {
-    name: 'AWS S3',
-    color: '#FF9900',
-    storagePerGB: 0.023,
-    egressPerGB: 0.09,
-    getRequestPer10k: 0.004,
-    putRequestPer1k: 0.005,
-    freeEgressGB: 100,
-    freeStorageGB: 0,
-    notes: 'First 100GB egress/month free to internet. $0.023/GB storage (Standard).',
-    logo: '☁️',
-  },
-  {
-    name: 'Cloudflare R2',
-    color: '#F38020',
-    storagePerGB: 0.015,
-    egressPerGB: 0,
-    getRequestPer10k: 0.00036,
-    putRequestPer1k: 0.0045,
-    freeEgressGB: 999999, // effectively unlimited free egress
-    freeStorageGB: 10,
-    notes: 'Zero egress fees. 10GB storage + 1M Class A + 10M Class B free/month.',
-    logo: '🔶',
-  },
-  {
-    name: 'Backblaze B2',
-    color: '#E84045',
-    storagePerGB: 0.006,
-    egressPerGB: 0.01,
-    getRequestPer10k: 0.004,
-    putRequestPer1k: 0,
-    freeEgressGB: 3,
-    freeStorageGB: 0,
-    notes: 'Cheapest storage. Free egress to Cloudflare/Fastly partners. $0.01/GB otherwise.',
-    logo: '🔴',
-  },
-];
+const noSubscription = () => () => {};
+const initialR2Rate = (): R2Rate => 'earlier';
+const currentR2Rate = () => defaultR2Rate(new Date());
 
-function calcCost(p: StoragePricing, storageGB: number, getReqs: number, putReqs: number, egressGB: number) {
-  const storageCost = Math.max(0, storageGB - p.freeStorageGB) * p.storagePerGB;
-  const billableEgress = Math.max(0, egressGB - p.freeEgressGB);
-  const egressCost = billableEgress * p.egressPerGB;
-  const getCost = (getReqs / 10000) * p.getRequestPer10k;
-  const putCost = (putReqs / 1000) * p.putRequestPer1k;
-  const total = storageCost + egressCost + getCost + putCost;
-  return { storageCost, egressCost, getCost, putCost, total };
+function estimateStorageCosts(storageGB: number, egressGB: number, gets: number, puts: number, r2Rate: R2Rate) {
+  return [
+    { name: 'AWS S3', color: '#FF9900', logo: '☁️', storagePerGB: 0.023, egressPerGB: 0.09,
+      freeTier: '100 GB egress', notes: 'S3 Standard estimate. The 100 GB internet allowance is shared across eligible AWS services.',
+      costs: s3Estimate(storageGB, gets, puts, egressGB) },
+    { name: 'Cloudflare R2', color: '#F38020', logo: '🔶', storagePerGB: R2_STANDARD_RATES[r2Rate], egressPerGB: 0,
+      freeTier: '10 GB-month', notes: 'Standard includes 1M Class A writes, 10M Class B reads and free egress.',
+      costs: r2StandardCost(r2Rate, storageGB, gets, puts) },
+    { name: 'Backblaze B2', color: '#E84045', logo: '🔴', storagePerGB: BACKBLAZE_B2_STORAGE_RATE, egressPerGB: 0.01,
+      freeTier: '10 GB storage', notes: 'Direct egress is free up to 3× average storage. Standard GET and PUT requests are free.',
+      costs: backblazeB2Cost(storageGB, egressGB) },
+  ];
 }
 
 export default function StorageCalculator() {
@@ -72,16 +30,18 @@ export default function StorageCalculator() {
   const [getReqs, setGetReqs] = useState(1000000);
   const [putReqs, setPutReqs] = useState(100000);
 
-  const results = useMemo(() =>
-    PROVIDERS.map(p => ({ ...p, costs: calcCost(p, storageGB, getReqs, putReqs, egressGB) })),
-    [storageGB, egressGB, getReqs, putReqs]
+  const [selectedR2Rate, setSelectedR2Rate] = useState<R2Rate | null>(null);
+  const defaultRate = useSyncExternalStore(noSubscription, currentR2Rate, initialR2Rate);
+  const r2Rate = selectedR2Rate ?? defaultRate;
+  const results = useMemo(() => estimateStorageCosts(storageGB, egressGB, getReqs, putReqs, r2Rate),
+    [storageGB, egressGB, getReqs, putReqs, r2Rate]
   );
 
   const cheapest = results.reduce((a, b) => a.costs.total < b.costs.total ? a : b);
   const mostExpensive = results.reduce((a, b) => a.costs.total > b.costs.total ? a : b);
-  const s3Cost = results.find(r => r.name === 'AWS S3')!.costs.total;
+  const { total: s3Cost, egressCost: s3Egress } = results[0].costs;
 
-  const fmt = (n: number) => `$${n.toFixed(2)}`;
+  const fmt = formatMonthlyUsd;
   const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : fmt(n);
 
   return (
@@ -92,7 +52,7 @@ export default function StorageCalculator() {
           "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "S3 vs R2 vs Backblaze B2 Storage Calculator",
-          "description": "Compare real monthly storage costs across AWS S3, Cloudflare R2, and Backblaze B2. Factor in storage GB, GET/PUT requests, and egress. R2's zero-egress model saves most teams 60-80% vs S3.",
+          "description": "Estimate full-month storage, requests, and egress costs across AWS S3, Cloudflare R2 Standard, and Backblaze B2.",
           "url": "https://costnimbus.com/calculators/storage",
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
@@ -119,7 +79,7 @@ export default function StorageCalculator() {
               "name": "Is Cloudflare R2 really free for egress?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Yes. R2 charges $0 for egress bandwidth, compared to S3's $0.09/GB. For egress-heavy workloads, R2 typically saves 60-80% vs S3."
+                "text": "R2 does not charge for egress bandwidth. Standard storage and operations can still incur charges above the free allowances."
               }
             },
             {
@@ -151,8 +111,7 @@ export default function StorageCalculator() {
           S3 vs R2 vs Backblaze B2
         </h1>
         <p className="text-lg max-w-2xl mx-auto calc-hero-subtitle">
-          Compare real monthly costs for your storage workload. Cloudflare R2&apos;s zero-egress model
-          saves most teams 60–80% vs S3.
+          Estimate full-month costs for steady storage, standard reads and writes, and direct internet egress. Allowances are assumed unused by other workloads.
         </p>
       </section>
 
@@ -165,14 +124,27 @@ export default function StorageCalculator() {
                 Your Workload
               </div>
               <div className="space-y-6">
-                <SliderInput label="Storage" unit="GB" value={storageGB} min={1} max={100000} step={100}
-                  onChange={setStorageGB} hint="Total stored data" />
+                <SliderInput label="Storage" unit="GB" value={storageGB} min={0} max={100000} step={100}
+                  onChange={setStorageGB} hint="Average storage over a full billing month" />
                 <SliderInput label="Monthly Egress" unit="GB" value={egressGB} min={0} max={50000} step={100}
                   onChange={setEgressGB} hint="Data downloaded by users/apps" accentColor="var(--accent-purple)" />
                 <SliderInput label="GET Requests" unit="" value={getReqs} min={0} max={100000000} step={100000}
                   onChange={setGetReqs} hint={`${(getReqs / 1000000).toFixed(1)}M reads/month`} />
                 <SliderInput label="PUT Requests" unit="" value={putReqs} min={0} max={10000000} step={10000}
                   onChange={setPutReqs} hint={`${(putReqs / 1000).toFixed(0)}K writes/month`} accentColor="var(--accent-purple)" />
+                <div>
+                  <label htmlFor="r2-rate" className="block text-sm font-semibold calc-text-primary">R2 Standard rate</label>
+                  <select id="r2-rate" value={r2Rate} onChange={(e) => setSelectedR2Rate(e.target.value === 'updated' ? 'updated' : 'earlier')}
+                    className="mt-2 w-full rounded-md border p-2 text-sm calc-bg-card calc-text-primary">
+                    <option value="earlier">$0.015 / GB-month</option>
+                    <option value="updated">$0.0185 / GB-month</option>
+                  </select>
+                  <p className="mt-2 text-xs calc-text-muted">
+                    The new rate starts January 1, 2027 for new or restarted pay-as-you-go subscriptions, and March 15, 2027 for existing ones.
+                    Contracts change at renewal. Estimates use one rate for the whole month, not a prorated invoice.{' '}
+                    <a href="https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/" className="underline">Rate announcement</a>
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -211,7 +183,7 @@ export default function StorageCalculator() {
             <div className="text-sm space-y-2">
               <div className="flex justify-between">
                 <span className="calc-text-secondary">S3 egress cost</span>
-                <span className="font-bold" style={{ color: '#ef4444' }}>{fmtK(Math.max(0, egressGB - 100) * 0.09)}</span>
+                <span className="font-bold" style={{ color: '#ef4444' }}>{fmtK(s3Egress)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="calc-text-secondary">R2 egress cost</span>
@@ -220,7 +192,7 @@ export default function StorageCalculator() {
               <div className="h-px my-2" style={{ background: 'var(--border-subtle)' }} />
               <div className="flex justify-between">
                 <span className="calc-text-secondary">Egress savings with R2</span>
-                <span className="font-bold calc-text-cyan">{fmtK(Math.max(0, egressGB - 100) * 0.09)}/mo</span>
+                <span className="font-bold calc-text-cyan">{fmtK(s3Egress)}/mo</span>
               </div>
             </div>
           </div>
@@ -284,7 +256,7 @@ export default function StorageCalculator() {
                       <PriceTag label="Storage" value={`$${r.storagePerGB}/GB`} />
                       <PriceTag label="Egress" value={r.egressPerGB === 0 ? 'FREE' : `$${r.egressPerGB}/GB`}
                         highlight={r.egressPerGB === 0} />
-                      <PriceTag label="Free tier" value={r.freeStorageGB > 0 ? `${r.freeStorageGB}GB` : r.freeEgressGB > 1000 ? '∞ egress' : `${r.freeEgressGB}GB egress`} />
+                      <PriceTag label="Free tier" value={r.freeTier} />
                     </div>
                   </div>
                 </div>
@@ -304,7 +276,7 @@ export default function StorageCalculator() {
                 <thead>
                   <tr className="calc-border-row">
                     <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider calc-text-muted">Scale</th>
-                    {PROVIDERS.map(p => (
+                    {results.map(p => (
                       <th key={p.name} className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider" style={{ color: p.color }}>{p.name}</th>
                     ))}
                   </tr>
@@ -316,7 +288,7 @@ export default function StorageCalculator() {
                     { label: '10TB storage, 5TB egress', gb: 10000, eg: 5000, gets: 10000000, puts: 1000000 },
                     { label: '100TB storage, 20TB egress', gb: 100000, eg: 20000, gets: 50000000, puts: 5000000 },
                   ].map(({ label, gb, eg, gets, puts }) => {
-                    const rowCosts = PROVIDERS.map(p => calcCost(p, gb, gets, puts, eg));
+                    const rowCosts = estimateStorageCosts(gb, eg, gets, puts, r2Rate).map(p => p.costs);
                     const minCost = Math.min(...rowCosts.map(c => c.total));
                     return (
                       <tr key={label} className="calc-border-row">
@@ -352,7 +324,7 @@ export default function StorageCalculator() {
               {
                 name: 'Use B2 when…',
                 color: '#E84045',
-                points: ['Absolute lowest storage price', 'Paired with Cloudflare (free egress)', 'Cold/archival data', 'Backups and disaster recovery'],
+                points: ['Low storage rates', 'Paired with Cloudflare (free egress)', 'Cold/archival data', 'Backups and disaster recovery'],
               },
             ].map(({ name, color, points }) => (
               <div key={name} className="rounded-xl p-5" style={{ background: 'var(--bg-card)', border: `1px solid ${color}30` }}>
