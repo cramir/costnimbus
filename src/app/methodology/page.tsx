@@ -43,7 +43,8 @@ const sources = [
     color: '#f48120',
     icon: '🔶',
     sources: [
-      { label: 'R2 Pricing Page', url: 'https://developers.cloudflare.com/r2/pricing/', note: 'Storage + operations; zero egress fees' },
+      { label: 'R2 Pricing Page', url: 'https://developers.cloudflare.com/r2/pricing/', note: 'Standard storage and operations; monthly free allowances and zero egress fees' },
+      { label: 'R2 Standard 2027 Rate Change', url: 'https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/', note: 'New or restarted pay-as-you-go subscriptions: January 1. Existing: March 15.' },
     ],
   },
   {
@@ -51,7 +52,7 @@ const sources = [
     color: '#e2231a',
     icon: '🔴',
     sources: [
-      { label: 'B2 Cloud Storage Pricing', url: 'https://www.backblaze.com/b2/cloud-storage-pricing.html', note: 'Storage $0.006/GB; Egress $0.01/GB (reduced)' },
+      { label: 'B2 Cloud Storage Pricing', url: 'https://www.backblaze.com/cloud-storage/pricing', note: 'December 2026: $0.00695/GB-month after the first 10 GB; $0.01/GB direct egress above 3× average monthly storage' },
     ],
   },
   {
