@@ -34,6 +34,34 @@ export function backblazeB2Cost(storageGB: number, egressGB: number) {
   return breakdown(Math.max(0, storageGB - 10) * BACKBLAZE_B2_STORAGE_RATE, Math.max(0, egressGB - 3 * storageGB) * 0.01, 0, 0);
 }
 
+// Inputs are decimal GB; AWS quotes its rates per binary GB (GiB).
+const GIB_PER_GB = 1_000_000_000 / 2 ** 30;
+const GIB_PER_TIB = 1024;
+
+function marginalCost(gib: number, tiers: ReadonlyArray<readonly [width: number, rate: number]>) {
+  let remaining = Math.max(0, gib);
+  let cost = 0;
+  for (const [width, rate] of tiers) {
+    const units = Math.min(remaining, width);
+    cost += units * rate;
+    remaining -= units;
+    if (remaining <= 0) break;
+  }
+  return cost;
+}
+
 export function s3Estimate(storageGB: number, gets: number, puts: number, egressGB: number) {
-  return breakdown(storageGB * 0.023, Math.max(0, egressGB - 100) * 0.09, gets / 10_000 * 0.004, puts / 1_000 * 0.005);
+  const storage = marginalCost(storageGB * GIB_PER_GB, [
+    [50 * GIB_PER_TIB, 0.023],
+    [450 * GIB_PER_TIB, 0.022],
+    [Infinity, 0.021],
+  ]);
+  // Assumes the shared allowance is unused and no other usage occupies a paid tier.
+  const egress = marginalCost(egressGB * GIB_PER_GB - 100, [
+    [10 * GIB_PER_TIB, 0.09],
+    [40 * GIB_PER_TIB, 0.085],
+    [100 * GIB_PER_TIB, 0.07],
+    [Infinity, 0.05],
+  ]);
+  return breakdown(storage, egress, gets / 1_000 * 0.0004, puts / 1_000 * 0.005);
 }

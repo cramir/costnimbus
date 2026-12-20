@@ -13,7 +13,7 @@ const currentR2Rate = () => defaultR2Rate(new Date());
 function estimateStorageCosts(storageGB: number, egressGB: number, gets: number, puts: number, r2Rate: R2Rate) {
   return [
     { name: 'AWS S3', color: '#FF9900', logo: '☁️', storagePerGB: 0.023, egressPerGB: 0.09,
-      freeTier: '100 GB egress', notes: 'S3 Standard estimate. The 100 GB internet allowance is shared across eligible AWS services.',
+      freeTier: '100 GiB egress', notes: 'S3 Standard (N. Virginia). Decimal GB inputs convert to GiB for AWS billing. Assumes no other use of the shared AWS egress allowance or paid tiers.',
       costs: s3Estimate(storageGB, gets, puts, egressGB) },
     { name: 'Cloudflare R2', color: '#F38020', logo: '🔶', storagePerGB: R2_STANDARD_RATES[r2Rate], egressPerGB: 0,
       freeTier: '10 GB-month', notes: 'Standard includes 1M Class A writes, 10M Class B reads and free egress.',
@@ -253,8 +253,8 @@ export default function StorageCalculator() {
 
                     {/* Pricing reference */}
                     <div className="mt-4 pt-4 grid grid-cols-3 gap-3 text-center calc-border-top">
-                      <PriceTag label="Storage" value={`$${r.storagePerGB}/GB`} />
-                      <PriceTag label="Egress" value={r.egressPerGB === 0 ? 'FREE' : `$${r.egressPerGB}/GB`}
+                      <PriceTag label={r.name === 'AWS S3' ? 'Storage (first tier)' : 'Storage'} value={`$${r.storagePerGB}/${r.name === 'AWS S3' ? 'GiB' : 'GB'}`} />
+                      <PriceTag label={r.name === 'AWS S3' ? 'Egress (first paid tier)' : 'Egress'} value={r.egressPerGB === 0 ? 'FREE' : `$${r.egressPerGB}/${r.name === 'AWS S3' ? 'GiB' : 'GB'}`}
                         highlight={r.egressPerGB === 0} />
                       <PriceTag label="Free tier" value={r.freeTier} />
                     </div>

@@ -409,7 +409,7 @@ Drop it in the comments. I'll tell you if it's a good candidate for automation.
 
 Source: https://costnimbus.com/article/cloudflare-r2-vs-s3-cost-comparison
 
-$90/TB in egress fees on AWS S3 vs $0 on Cloudflare R2.
+AWS S3 charges for internet egress beyond a shared allowance. Cloudflare R2 does not charge egress fees.
 
 That's the headline number that grabbed my attention. But the real cost comparison is more nuanced—and far more interesting—than a single line item on a bill.
 
@@ -423,22 +423,11 @@ Egress—data leaving a cloud provider—is the hidden tax on cloud object stora
 
 Here's the reality:
 
-**AWS S3 Egress Pricing (us-east-1):**
-- First 100 TB/month: $0.09/GB
-- Next 400 TB/month: $0.085/GB
-- Next 500 TB/month: $0.07/GB
-- Over 5 PB/month: $0.05/GB
+**AWS S3 direct internet egress (N. Virginia):** after the shared 100 GiB monthly allowance, the first 10 TiB of paid usage is $0.09/GiB, the next 40 TiB is $0.085/GiB, the next 100 TiB is $0.07/GiB, and higher usage is $0.05/GiB. AWS asks customers to contact it for transfers exceeding 500 TB/month. See [AWS S3 pricing](https://aws.amazon.com/s3/pricing/) and [AWS’s shared transfer rate schedule](https://aws.amazon.com/ec2/pricing/on-demand-backup/#Data_Transfer).
 
-**Cloudflare R2 Egress Pricing:**
-- $0/GB (FREE)
+The worked examples use decimal input units (1 TB = 1,000 GB), convert to AWS billing GiB, and assume no other AWS usage consumes the shared internet-egress allowance or occupies a paid tier. They do not model CloudFront or private/inter-region traffic.
 
-This means for a 10 TB/month workload serving files to users:
-- **AWS S3**: 10,000 GB × $0.09 = $900/month in egress alone
-- **Cloudflare R2**: $0/month in egress
-
-That's $10,800/year in savings just from egress fees.
-
-But here's the thing: Storage costs matter too. And request costs matter. And operational considerations matter. Let's break it all down.
+For **10 TB of direct internet egress**, the estimate is **$829.19/month** on S3 and **$0/month** on R2, before storage and request charges.
 
 ## Complete Pricing Breakdown
 
@@ -446,13 +435,15 @@ But here's the thing: Storage costs matter too. And request costs matter. And op
 
 | Component | Standard Storage | Infrequent Access |
 |-----------|-----------------|-------------------|
-| **Storage** | $0.015/GB-month | $0.01/GB-month |
+| **Storage** | $0.015 earlier / $0.0185 updated per GB-month | $0.01/GB-month |
 | **Class A Operations** (PUT, COPY, POST, LIST) | $4.50/million | $9.00/million |
 | **Class B Operations** (GET, HEAD, OPTIONS) | $0.36/million | $0.90/million |
 | **Data Retrieval** (IA only) | None | $0.01/GB |
 | **Egress** (data transfer out) | **FREE** | **FREE** |
 
-**Free Tier:**
+For Standard pay-as-you-go, the [updated rate](https://developers.cloudflare.com/changelog/post/2026-12-08-r2-pricing-update/) applies to new or restarted subscriptions from January 1, 2027, and existing subscriptions from March 15, 2027. Contract pricing can differ.
+
+**Standard free tier:**
 - 10 GB-month storage
 - 1 million Class A operations/month
 - 10 million Class B operations/month
@@ -466,16 +457,11 @@ But here's the thing: Storage costs matter too. And request costs matter. And op
 
 | Component | S3 Standard | S3 Standard-IA | S3 Intelligent-Tiering |
 |-----------|-------------|----------------|----------------------|
-| **Storage** | $0.023/GB-month (first 50 TB) | $0.0125/GB-month | $0.023/GB-month |
-| | $0.022/GB-month (50-500 TB) | | |
-| | $0.021/GB-month (500+ TB) | | |
+| **Storage** | $0.023/GiB-month for the first 50 TiB; $0.022 for the next 450 TiB; $0.021 above 500 TiB | $0.0125/GiB-month | $0.023/GiB-month at the first frequent-access tier |
 | **PUT/COPY/POST/LIST** | $0.005 per 1,000 requests | $0.01 per 1,000 requests | $0.005 per 1,000 requests |
 | **GET/OPTIONS** | $0.0004 per 1,000 requests | $0.0004 per 1,000 requests | $0.0004 per 1,000 requests |
 | **Data Retrieval** | None | $0.01/GB | None (monitored) |
-| **Egress** (to internet) | $0.09/GB (first 100 TB) | $0.09/GB | $0.09/GB |
-| | $0.085/GB (next 400 TB) | | |
-| | $0.07/GB (next 500 TB) | | |
-| | $0.05/GB (over 5 PB) | | |
+| **Egress** (to internet) | Shared AWS allowance and marginal rates listed above | Same | Same |
 
 **Additional S3 Costs:**
 - S3 Intelligent-Tiering: $0.0025/1,000 objects/month (monitoring fee)
@@ -484,33 +470,27 @@ But here's the thing: Storage costs matter too. And request costs matter. And op
 
 ## Storage Cost Comparison
 
-Let's compare storage costs at different volumes:
+These are storage-only estimates. R2 Standard assumes its full 10 GB-month allowance is unused; the earlier and updated rates each represent a full month.
 
-| Storage Volume | AWS S3 Standard | S3 Standard-IA | Cloudflare R2 Standard | R2 IA |
-|----------------|------------------|------------------|------------------------|---------|
-| 100 GB | $2.30/month | $1.25/month | $1.50/month | $1.00/month |
-| 1 TB | $23/month | $12.50/month | $15/month | $10/month |
-| 10 TB | $230/month | $125/month | $150/month | $100/month |
-| 100 TB | $2,200/month | $1,250/month | $1,500/month | $1,000/month |
-| 1 PB | $21,000/month | $12,500/month | $15,000/month | $10,000/month |
-
-**Key Insight:** At storage alone, AWS S3 Standard-IA and Cloudflare R2 IA are very competitive. R2 is slightly cheaper at higher volumes.
-
-But storage costs are often the smallest part of the bill for egress-heavy workloads.
+| Storage volume | S3 Standard | R2 Standard (earlier) | R2 Standard (updated) |
+|---|---:|---:|---:|
+| 100 GB | $2.14 | $1.35 | $1.67 |
+| 1 TB | $21.42 | $14.85 | $18.32 |
+| 10 TB | $214.20 | $149.85 | $184.82 |
+| 100 TB | $2,100.11 | $1,499.85 | $1,849.82 |
+| 1 PB | $20,120.97 | $14,999.85 | $18,499.82 |
 
 ## Egress Cost Comparison
 
-This is where R2 absolutely crushes S3:
+These figures isolate direct internet egress and assume the shared AWS allowance and paid tiers are otherwise unused.
 
-| Egress Volume | AWS S3 | Cloudflare R2 | Savings |
-|---------------|---------|---------------|----------|
-| 1 TB/month | $90/month | $0/month | **$1,080/year** |
-| 10 TB/month | $900/month | $0/month | **$10,800/year** |
-| 50 TB/month | $4,325/month | $0/month | **$51,900/year** |
-| 100 TB/month | $8,300/month | $0/month | **$99,600/year** |
-| 500 TB/month | $36,000/month | $0/month | **$432,000/year** |
-
-**Key Insight:** For egress-heavy workloads (content delivery, static assets, CDNs), R2 wins by a massive margin. The savings are immediate and compounding.
+| Monthly egress | AWS S3 | Cloudflare R2 |
+|---|---:|---:|
+| 1 TB | $74.82 | $0.00 |
+| 10 TB | $829.19 | $0.00 |
+| 50 TB | $4,000.82 | $0.00 |
+| 100 TB | $7,331.46 | $0.00 |
+| 500 TB | $27,169.26 | $0.00 |
 
 ## Request Cost Comparison
 
@@ -533,107 +513,19 @@ Request pricing is nuanced and depends heavily on your access pattern.
 | 100M/month | $40.00 | $36.00 | R2 10% cheaper |
 | 1B/month | $400.00 | $360.00 | R2 10% cheaper |
 
-**Key Insight:** R2 is consistently 10-20% cheaper on requests. The difference scales but is rarely the deciding factor compared to egress.
+The tables compare list rates before R2 allowances and billing-unit rounding. The worked estimates below include both.
 
 ## Real-World Cost Scenarios
 
-Let's walk through common workloads with actual numbers.
+Monthly estimates assume full unused allowances and the selected R2 Standard rate for the entire month. The static-assets case assumes direct delivery from storage, not a separate CDN.
 
-### Scenario 1: Static Asset CDN (images, videos, CSS, JS)
+| Workload | Monthly input | S3 Standard | R2 Standard (earlier) | R2 Standard (updated) |
+|---|---|---:|---:|---:|
+| Static assets served directly | 5 TB storage, 20 TB downloads, 100 million GETs, 1 million PUTs | $1,778.05 | $107.25 | $124.72 |
+| Application data | 10 TB storage, 5 TB downloads, 10 million GETs, 1 million PUTs | $633.30 | $149.85 | $184.82 |
+| Machine learning dataset | 100 TB storage, 15 TB downloads, 50 million GETs, 500,000 PUTs | $3,352.75 | $1,514.25 | $1,864.22 |
 
-**Workload Profile:**
-- 5 TB storage (all images and videos)
-- 20 TB egress/month (high traffic)
-- 100M GET requests/month
-- 1M PUT requests/month (daily uploads)
-
-**AWS S3 Standard:**
-- Storage: 5,000 GB × $0.023 = $115/month
-- Egress: 20,000 GB × $0.09 = $1,800/month
-- GET requests: 100M/1000 × $0.0004 = $40/month
-- PUT requests: 1M/1000 × $0.005 = $5/month
-- **Total: $1,960/month**
-
-**Cloudflare R2:**
-- Storage: 5,000 GB × $0.015 = $75/month
-- Egress: 20,000 GB × $0 = $0/month
-- GET requests: 100M/1000000 × $0.36 = $36/month
-- PUT requests: 1M/1000000 × $4.50 = $4.50/month
-- **Total: $115.50/month**
-
-**Savings with R2: $1,844.50/month ($22,134/year)**
-
-### Scenario 2: Data Backup & Archive
-
-**Workload Profile:**
-- 50 TB storage (cold backups)
-- 2 TB egress/month (occasional restores)
-- 100K GET requests/month
-- 10K PUT requests/month
-
-**AWS S3 Glacier Deep Archive:**
-- Storage: 50,000 GB × $0.00099 = $49.50/month
-- Data retrieval: $0.02/GB for bulk
-- Egress: 2,000 GB × $0.09 = $180/month
-- **Total: ~$280/month** (with retrieval fees)
-
-**Cloudflare R2 Infrequent Access:**
-- Storage: 50,000 GB × $0.01 = $500/month
-- Data retrieval: 2,000 GB × $0.01 = $20/month
-- Egress: 2,000 GB × $0 = $0/month
-- **Total: $520/month**
-
-**Winner: AWS S3 Glacier Deep Archive** — $240/month cheaper
-
-**Key Insight:** For pure cold storage with minimal egress, AWS Glacier classes are cheaper. But R2 wins on retrieval speed and simplicity.
-
-### Scenario 3: Application Data (moderate egress, high storage)
-
-**Workload Profile:**
-- 10 TB storage (user-generated content)
-- 5 TB egress/month
-- 10M GET requests/month
-- 1M PUT requests/month
-
-**AWS S3 Standard:**
-- Storage: 10,000 GB × $0.023 = $230/month
-- Egress: 5,000 GB × $0.09 = $450/month
-- GET requests: 10M/1000 × $0.0004 = $4/month
-- PUT requests: 1M/1000 × $0.005 = $5/month
-- **Total: $689/month**
-
-**Cloudflare R2:**
-- Storage: 10,000 GB × $0.015 = $150/month
-- Egress: 5,000 GB × $0 = $0/month
-- GET requests: 10M/1000000 × $0.36 = $3.60/month
-- PUT requests: 1M/1000000 × $4.50 = $4.50/month
-- **Total: $158.10/month**
-
-**Savings with R2: $530.90/month ($6,370.80/year)**
-
-### Scenario 4: Machine Learning Dataset Storage
-
-**Workload Profile:**
-- 100 TB storage (training datasets)
-- 15 TB egress/month (data distribution)
-- 50M GET requests/month
-- 500K PUT requests/month
-
-**AWS S3 Standard:**
-- Storage: 100,000 GB × $0.022 = $2,200/month
-- Egress: 15,000 GB × $0.085 = $1,275/month
-- GET requests: 50M/1000 × $0.0004 = $20/month
-- PUT requests: 500K/1000 × $0.005 = $2.50/month
-- **Total: $3,497.50/month**
-
-**Cloudflare R2:**
-- Storage: 100,000 GB × $0.015 = $1,500/month
-- Egress: 15,000 GB × $0 = $0/month
-- GET requests: 50M/1000000 × $0.36 = $18/month
-- PUT requests: 500K/1000000 × $4.50 = $2.25/month
-- **Total: $1,520.25/month**
-
-**Savings with R2: $1,977.25/month ($23,727/year)**
+**Backup and archive:** Price the actual restore as well as steady-state storage. Glacier Deep Archive and R2 Infrequent Access have different retrieval, request, and minimum-duration charges; neither is represented by the Standard figures above.
 
 ## When S3 Still Wins
 
@@ -946,143 +838,7 @@ verify_migration()
 
 ## Cost Calculator
 
-Here's a Python script to calculate costs for your specific workload:
-
-```python
-#!/usr/bin/env python3
-"""
-Cloudflare R2 vs AWS S3 Cost Calculator
-Run: python cost_calculator.py
-"""
-
-def calculate_s3_cost(storage_gb, egress_gb, put_requests, get_requests):
-    """Calculate monthly AWS S3 costs (us-east-1)"""
-    # Storage (tiered pricing)
-    if storage_gb <= 50 * 1024:  # 50 TB
-        storage_cost = storage_gb * 0.023
-    elif storage_gb <= 500 * 1024:  # 500 TB
-        storage_cost = (50 * 1024 * 0.023) + ((storage_gb - 50 * 1024) * 0.022)
-    else:
-        storage_cost = (50 * 1024 * 0.023) + (450 * 1024 * 0.022) + ((storage_gb - 500 * 1024) * 0.021)
-
-    # Egress (tiered pricing)
-    if egress_gb <= 100 * 1024:  # 100 TB
-        egress_cost = egress_gb * 0.09
-    elif egress_gb <= 500 * 1024:  # 500 TB
-        egress_cost = (100 * 1024 * 0.09) + ((egress_gb - 100 * 1024) * 0.085)
-    elif egress_gb <= 1000 * 1024:  # 1 PB
-        egress_cost = (100 * 1024 * 0.09) + (400 * 1024 * 0.085) + ((egress_gb - 500 * 1024) * 0.07)
-    else:
-        egress_cost = (100 * 1024 * 0.09) + (400 * 1024 * 0.085) + (500 * 1024 * 0.07) + ((egress_gb - 1000 * 1024) * 0.05)
-
-    # Requests
-    put_cost = (put_requests / 1000) * 0.005
-    get_cost = (get_requests / 1000) * 0.0004
-
-    total = storage_cost + egress_cost + put_cost + get_cost
-
-    return {
-        'storage': storage_cost,
-        'egress': egress_cost,
-        'requests': put_cost + get_cost,
-        'total': total
-    }
-
-def calculate_r2_cost(storage_gb, egress_gb, put_requests, get_requests):
-    """Calculate monthly Cloudflare R2 costs"""
-    # Storage
-    storage_cost = storage_gb * 0.015
-
-    # Egress (FREE)
-    egress_cost = 0
-
-    # Requests
-    put_cost = (put_requests / 1_000_000) * 4.50
-    get_cost = (get_requests / 1_000_000) * 0.36
-
-    total = storage_cost + egress_cost + put_cost + get_cost
-
-    return {
-        'storage': storage_cost,
-        'egress': egress_cost,
-        'requests': put_cost + get_cost,
-        'total': total
-    }
-
-def format_cost_breakdown(name, costs):
-    """Pretty print cost breakdown"""
-    print(f"\\n{name}:")
-    print(f"  Storage:    $\\{costs['storage']:,.2f}")
-    print(f"  Egress:     $\\{costs['egress']:,.2f}")
-    print(f"  Requests:   $\\{costs['requests']:,.2f}")
-    print(f"  Total:      $\\{costs['total']:,.2f}")
-
-def main():
-    print("=" * 60)
-    print("Cloudflare R2 vs AWS S3 Cost Calculator")
-    print("=" * 60)
-
-    # Get user input
-    try:
-        storage_tb = float(input("Storage (TB): "))
-        egress_tb = float(input("Egress per month (TB): "))
-        put_millions = float(input("PUT requests (millions/month): "))
-        get_millions = float(input("GET requests (millions/month): "))
-    except ValueError:
-        print("Invalid input. Please enter numbers.")
-        return
-
-    # Convert to units used by pricing functions
-    storage_gb = storage_tb * 1024
-    egress_gb = egress_tb * 1024
-    put_requests = put_millions * 1_000_000
-    get_requests = get_millions * 1_000_000
-
-    # Calculate costs
-    s3_costs = calculate_s3_cost(storage_gb, egress_gb, put_requests, get_requests)
-    r2_costs = calculate_r2_cost(storage_gb, egress_gb, put_requests, get_requests)
-
-    # Display results
-    print("\\n" + "=" * 60)
-    print("MONTHLY COSTS")
-    print("=" * 60)
-
-    format_cost_breakdown("AWS S3", s3_costs)
-    format_cost_breakdown("Cloudflare R2", r2_costs)
-
-    print("\\n" + "=" * 60)
-    savings = s3_costs['total'] - r2_costs['total']
-    print(f"MONTHLY SAVINGS WITH R2: $\\{savings:,.2f}")
-    print(f"ANNUAL SAVINGS WITH R2: $\\{savings * 12:,.2f}")
-    print("=" * 60)
-
-    # Recommendation
-    if egress_tb > 10:
-        print("\\n✓ RECOMMENDATION: Use Cloudflare R2")
-        print("  Egress-heavy workloads save significantly with R2's free egress.")
-    elif storage_tb > 100 and egress_tb < 1:
-        print("\\n✓ RECOMMENDATION: Use AWS S3 (or Glacier)")
-        print("  Cold storage with minimal egress is cheaper on AWS.")
-    else:
-        print("\\n✓ RECOMMENDATION: Depends on use case")
-        print("  Consider ecosystem integration and operational factors.")
-
-if __name__ == '__main__':
-    main()
-```
-
-**To use the calculator:**
-
-```bash
-# Save as cost_calculator.py
-python cost_calculator.py
-
-# Example input:
-# Storage (TB): 5
-# Egress per month (TB): 10
-# PUT requests (millions/month): 1
-# GET requests (millions/month): 100
-```
+Use the [interactive S3 vs. R2 vs. Backblaze B2 calculator](/calculators/storage/) for a full-month estimate. Enter decimal GB and choose the R2 rate that applies to your subscription. Use the [AWS Pricing Calculator](https://calculator.aws/) for account-specific usage, other regions, or additional services.
 
 ## Decision Framework
 
@@ -1113,7 +869,7 @@ Here's a quick decision tree for choosing between S3 and R2:
 
 ## Real-World Example: My Migration
 
-I migrated a 20 TB static asset workload from S3 to R2. Here's what happened:
+I migrated a 20 TB static asset workload from S3 to R2. The figures below are the original rough migration estimate using the rates and simplified assumptions at the time. Use the calculator above for current pricing.
 
 **Before (S3):**
 - Storage: 20,000 GB × $0.023 = $460/month
@@ -1260,7 +1016,7 @@ There's no universal answer. The right choice depends on your specific workload,
 
 **Final recommendation:** Run the cost calculator with your actual usage metrics. The numbers don't lie—for most egress-heavy workloads, R2 wins by a significant margin. For AWS-centric or cold storage workloads, S3 remains the better choice.
 
-The $90/TB egress on S3 vs $0 on R2 is just the headline. Dig deeper, model your specific workload, and make a data-driven decision.
+Zero egress fees are only one part of the comparison. Dig deeper, model your specific workload, and make a data-driven decision.
 
 Built by engineers, for engineers.
 
