@@ -3,24 +3,7 @@
 import { useState, useMemo } from 'react';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
-
-const NAT_PRICE_PER_HOUR = 0.045;
-const NAT_PRICE_PER_GB = 0.045;
-const VPC_ENDPOINT_PRICE = 0.01; // per AZ per hour
-const S3_GATEWAY_FREE = true;
-const DYNAMODB_GATEWAY_FREE = true;
-
-interface Results {
-  currentMonthly: number;
-  currentHourCost: number;
-  currentDataCost: number;
-  optimizedMonthly: number;
-  vpcEndpointCost: number;
-  reducedDataCost: number;
-  savings: number;
-  savingsPercent: number;
-  breakEvenMonths: number;
-}
+import { estimateNatCosts, NAT_PRICE_PER_GB, NAT_PRICE_PER_HOUR } from './pricing';
 
 export default function NatGatewayCalculator() {
   const [dataGB, setDataGB] = useState(10000);
@@ -30,37 +13,13 @@ export default function NatGatewayCalculator() {
   const [dynTraffic, setDynTraffic] = useState(15);  // % going to DynamoDB
   const [otherEndpointTraffic, setOtherEndpointTraffic] = useState(10); // % to other services
 
-  const results = useMemo<Results>(() => {
-    const currentHourCost = NAT_PRICE_PER_HOUR * azCount * hoursMonth;
-    const currentDataCost = NAT_PRICE_PER_GB * dataGB;
-    const currentMonthly = currentHourCost + currentDataCost;
+  const [retireNat, setRetireNat] = useState(false);
+  const results = useMemo(() => estimateNatCosts({
+    dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic, retireNat,
+  }), [dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic, retireNat]);
 
-    // Optimized: gateway endpoints (S3+DynamoDB) are free, interface endpoints cost per-AZ per hour
-    const freeTrafficPct = (s3Traffic + dynTraffic) / 100;
-    const interfaceTrafficPct = otherEndpointTraffic / 100;
-    const remainingTrafficPct = Math.max(0, 1 - freeTrafficPct - interfaceTrafficPct);
-
-    const vpcEndpointCost = VPC_ENDPOINT_PRICE * azCount * hoursMonth * (interfaceTrafficPct > 0 ? 1 : 0);
-    const reducedDataCost = NAT_PRICE_PER_GB * dataGB * remainingTrafficPct;
-    const optimizedMonthly = vpcEndpointCost + reducedDataCost;
-
-    const savings = currentMonthly - optimizedMonthly;
-    const savingsPercent = (savings / currentMonthly) * 100;
-
-    return {
-      currentMonthly,
-      currentHourCost,
-      currentDataCost,
-      optimizedMonthly,
-      vpcEndpointCost,
-      reducedDataCost,
-      savings,
-      savingsPercent,
-      breakEvenMonths: 0,
-    };
-  }, [dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic]);
-
-  const fmt = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+  const fmt = (n: number) => currency.format(n);
   const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : fmt(n);
 
   return (
@@ -71,7 +30,7 @@ export default function NatGatewayCalculator() {
           "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "NAT Gateway Cost Calculator",
-          "description": "Calculate how much you can save by replacing AWS NAT Gateway with VPC endpoints. Engineers routinely cut 80-91% off their NAT bills.",
+          "description": "Compare NAT Gateway costs before and after moving eligible traffic to AWS VPC endpoints.",
           "url": "https://costnimbus.com/calculators/nat-gateway",
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
@@ -98,7 +57,7 @@ export default function NatGatewayCalculator() {
               "name": "How much can I save by replacing NAT Gateway with VPC endpoints?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Most teams save 80-91% on NAT Gateway costs by using VPC endpoints. S3 and DynamoDB gateway endpoints are free, and interface endpoints cost $0.01/AZ/hour vs NAT Gateway's $0.045/hour plus $0.045/GB data processing fee."
+                "text": "Savings depend on traffic and which gateways stay provisioned. S3 and DynamoDB gateway endpoints are free. Interface endpoints have hourly and per-GB charges, and retained NAT gateways still have hourly charges."
               }
             },
             {
@@ -114,7 +73,7 @@ export default function NatGatewayCalculator() {
               "name": "Do I need to keep NAT Gateway after adding VPC endpoints?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Only if some traffic still needs internet access. If all traffic goes to AWS services that support endpoints, you can remove NAT Gateway entirely and save 100% of those costs."
+                "text": "Keep NAT for traffic that still needs it. Zero modeled NAT traffic does not remove an hourly charge unless the gateway is actually retired."
               }
             }
           ]
@@ -138,8 +97,7 @@ export default function NatGatewayCalculator() {
           NAT Gateway Cost Calculator
         </h1>
         <p className="text-lg max-w-2xl mx-auto calc-hero-subtitle">
-          See how much you can save by replacing NAT Gateway with VPC endpoints for S3, DynamoDB, and other AWS services.
-          Engineers routinely cut 80–91% off their NAT bills.
+          Compare NAT Gateway costs before and after moving eligible traffic to VPC endpoints.
         </p>
       </section>
 
@@ -159,7 +117,7 @@ export default function NatGatewayCalculator() {
                   label="Data Transfer Through NAT Gateway"
                   unit="GB/month"
                   value={dataGB}
-                  min={100} max={100000} step={100}
+                  min={0} max={100000} step={100}
                   onChange={setDataGB}
                   hint={`${fmt(dataGB * NAT_PRICE_PER_GB)}/mo at $0.045/GB`}
                 />
@@ -190,7 +148,7 @@ export default function NatGatewayCalculator() {
                 Traffic Breakdown
               </div>
               <p className="text-sm mb-6 calc-text-muted">
-                What percentage of your NAT traffic goes to AWS services? Gateway endpoints (S3, DynamoDB) are free.
+                Allocate up to 100% of NAT traffic across services. S3 and DynamoDB gateway endpoints are free.
               </p>
 
               <div className="space-y-6">
@@ -199,7 +157,7 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={s3Traffic}
                   min={0} max={100} step={1}
-                  onChange={setS3Traffic}
+                  onChange={(value) => { setS3Traffic(Math.min(value, 100 - dynTraffic - otherEndpointTraffic)); setRetireNat(false); }}
                   hint="Gateway endpoint → FREE (no data charge)"
                   accentColor="var(--accent-cyan)"
                 />
@@ -208,7 +166,7 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={dynTraffic}
                   min={0} max={100} step={1}
-                  onChange={setDynTraffic}
+                  onChange={(value) => { setDynTraffic(Math.min(value, 100 - s3Traffic - otherEndpointTraffic)); setRetireNat(false); }}
                   hint="Gateway endpoint → FREE (no data charge)"
                   accentColor="var(--accent-cyan)"
                 />
@@ -217,23 +175,39 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={otherEndpointTraffic}
                   min={0} max={100} step={1}
-                  onChange={setOtherEndpointTraffic}
-                  hint="Interface endpoints → $0.01/AZ/hr (replaces data cost)"
+                  onChange={(value) => { setOtherEndpointTraffic(Math.min(value, 100 - s3Traffic - dynTraffic)); setRetireNat(false); }}
+                  hint="One interface endpoint: $0.01/AZ/hr plus $0.01/GB"
                   accentColor="var(--accent-purple)"
                 />
                 <div className="rounded-xl p-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-subtle)' }}>
                   <div className="flex items-center justify-between text-sm">
                     <span className="calc-text-muted">Remaining NAT traffic</span>
                     <span className="font-bold calc-text-primary">
-                      {Math.max(0, 100 - s3Traffic - dynTraffic - otherEndpointTraffic)}%
+                      {results.remainingPct}%
                     </span>
                   </div>
                   <div className="text-xs mt-1 calc-text-muted">
-                    Still priced at $0.045/GB through NAT
+                    NAT processing is $0.045/GB. Hourly charges remain while NAT is provisioned.
                   </div>
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-2xl p-6 calc-panel">
+            <label className="flex items-center gap-3 text-sm font-semibold calc-text-primary">
+              <input
+                type="checkbox"
+                checked={results.natRetired}
+                disabled={results.remainingPct > 0}
+                aria-describedby="nat-retirement-hint"
+                onChange={(event) => setRetireNat(event.target.checked)}
+              />
+              Model retiring all NAT gateways
+            </label>
+            <p id="nat-retirement-hint" className="mt-2 text-xs calc-text-muted">
+              Available only with 0% remaining NAT traffic. Confirm no other workloads depend on NAT before removing it.
+            </p>
           </div>
 
           {/* Architecture Diagram */}
@@ -241,7 +215,8 @@ export default function NatGatewayCalculator() {
             s3Pct={s3Traffic}
             dynPct={dynTraffic}
             otherPct={otherEndpointTraffic}
-            remainPct={Math.max(0, 100 - s3Traffic - dynTraffic - otherEndpointTraffic)}
+            remainPct={results.remainingPct}
+            natRetired={results.natRetired}
           />
         </div>
 
@@ -270,10 +245,10 @@ export default function NatGatewayCalculator() {
                 {fmtK(results.savings)}
               </div>
               <div className="text-2xl font-bold mb-4 calc-text-green">
-                {results.savingsPercent.toFixed(0)}% reduction
+                {Math.abs(results.savingsPercent).toFixed(0)}% {results.savings < 0 ? 'increase' : 'reduction'}
               </div>
               <div className="text-sm calc-text-muted">
-                {fmtK(results.savings * 12)}/year in avoided NAT costs
+                {fmtK(Math.abs(results.savings) * 12)}/year {results.savings < 0 ? 'in additional modeled costs' : 'in modeled savings'}
               </div>
             </div>
           </div>
@@ -286,7 +261,7 @@ export default function NatGatewayCalculator() {
                 total={results.currentMonthly}
                 rows={[
                   { label: 'NAT hourly', value: results.currentHourCost },
-                  { label: 'Data transfer', value: results.currentDataCost },
+                  { label: 'NAT data', value: results.currentDataCost },
                 ]}
                 color="#ef4444"
                 fmt={fmt}
@@ -295,14 +270,23 @@ export default function NatGatewayCalculator() {
                 label="After"
                 total={results.optimizedMonthly}
                 rows={[
-                  { label: 'VPC endpoints', value: results.vpcEndpointCost },
-                  { label: 'Remaining NAT', value: results.reducedDataCost },
+                  { label: 'NAT hourly', value: results.retainedNatHours },
+                  { label: 'NAT data', value: results.retainedNatData },
+                  { label: 'Interface hourly', value: results.interfaceHours },
+                  { label: 'Interface data', value: results.interfaceData },
                 ]}
                 color="#4ade80"
                 fmt={fmt}
               />
             </div>
           </div>
+
+          <p className="text-xs calc-text-muted">
+            Illustrative N. Virginia rates. Assumes one NAT gateway per AZ before optimization and, if selected,
+            one interface endpoint in each AZ. Excludes transfer and other AWS charges. See{' '}
+            <a className="underline" href="https://aws.amazon.com/vpc/pricing/">VPC pricing</a> and{' '}
+            <a className="underline" href="https://aws.amazon.com/privatelink/pricing/">PrivateLink pricing</a>.
+          </p>
 
           {/* Savings Bar */}
           <div className="rounded-2xl p-6 calc-panel">
@@ -312,7 +296,7 @@ export default function NatGatewayCalculator() {
             <SavingsBar
               s3Pct={s3Traffic} dynPct={dynTraffic}
               otherPct={otherEndpointTraffic}
-              remainPct={Math.max(0, 100 - s3Traffic - dynTraffic - otherEndpointTraffic)}
+              remainPct={results.remainingPct}
             />
           </div>
 
@@ -433,7 +417,7 @@ function SavingsBar({ s3Pct, dynPct, otherPct, remainPct }: { s3Pct: number; dyn
   );
 }
 
-function ArchitectureDiagram({ s3Pct, dynPct, otherPct, remainPct }: { s3Pct: number; dynPct: number; otherPct: number; remainPct: number }) {
+function ArchitectureDiagram({ s3Pct, dynPct, otherPct, remainPct, natRetired }: { s3Pct: number; dynPct: number; otherPct: number; remainPct: number; natRetired: boolean }) {
   return (
     <div className="rounded-2xl p-8 calc-panel">
       <div className="text-xs font-bold uppercase tracking-[0.2em] mb-6 calc-text-muted">
@@ -450,14 +434,13 @@ function ArchitectureDiagram({ s3Pct, dynPct, otherPct, remainPct }: { s3Pct: nu
           <div className="grid grid-cols-2 gap-2">
             {s3Pct > 0 && <FlowArrow label="→ S3 Gateway" sub="FREE" color="#4ade80" />}
             {dynPct > 0 && <FlowArrow label="→ DynamoDB GW" sub="FREE" color="#4ade80" />}
-            {otherPct > 0 && <FlowArrow label="→ Interface EP" sub="$0.01/AZ/hr" color="#a78bfa" />}
-            {remainPct > 0 && <FlowArrow label="→ NAT Gateway" sub={`$0.045/GB`} color="#f87171" />}
+            {otherPct > 0 && <FlowArrow label="→ Interface EP" sub="$0.01/AZ/hr + $0.01/GB" color="#a78bfa" />}
+            {!natRetired && <FlowArrow label="→ NAT Gateway" sub="$0.045/AZ/hr + $0.045/GB" color="#f87171" />}
           </div>
         </div>
         <div className="text-xs text-center calc-text-muted">
-          {remainPct === 0 ? '🎉 100% traffic via endpoints — NAT can be removed!' :
-            remainPct < 20 ? `✅ ${100 - remainPct}% of traffic avoiding NAT charges` :
-              `⚡ ${100 - remainPct}% savings potential identified`}
+          {natRetired ? 'This scenario retires NAT.' :
+            `${100 - remainPct}% of data moved off NAT; NAT hourly charges remain.`}
         </div>
       </div>
     </div>
@@ -490,13 +473,13 @@ function InfoCards() {
       icon: '🎯',
     },
     {
-      title: 'Interface Endpoints Cost Less Than NAT',
-      body: 'PrivateLink Interface endpoints cost $0.01/AZ/hr + $0.01/GB. Compare that to NAT Gateway at $0.045/hr + $0.045/GB. For high-volume services like ECR, Secrets Manager, and SSM, endpoints win decisively.',
+      title: 'Interface Endpoints Have Two Charges',
+      body: 'PrivateLink Interface endpoints cost $0.01/AZ/hr + $0.01/GB. Compare that to NAT Gateway at $0.045/hr + $0.045/GB. Whether an endpoint saves money depends on usage, AZs, and how many services need endpoints.',
       icon: '📊',
     },
     {
-      title: 'The 91% Savings Scenario',
-      body: 'Teams running Kubernetes with ECR image pulls through NAT Gateway routinely see 80–91% savings after optimization. A 10TB/month cluster at $900+/month drops to under $100 with proper endpoint routing.',
+      title: 'NAT Hours Are a Separate Cost',
+      body: 'Moving traffic off NAT reduces data processing charges. Hourly charges remain until you actually retire the gateways; confirm that no workloads still depend on them.',
       icon: '🚀',
     },
   ];
