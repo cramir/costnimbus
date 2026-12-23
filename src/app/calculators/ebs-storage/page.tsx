@@ -4,142 +4,12 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
-
-// ─── Volume Type Definitions ─────────────────────────────────────────────────
-
-interface VolumeType {
-  key: string;
-  name: string;
-  provider: string;
-  providerColor: string;
-  basePerGB: number;
-  iopsIncluded: number;
-  iopsMax: number;
-  iopsAdjustable: boolean;
-  iopsCostAbove: number;
-  iopsCostTier2?: { above: number; rate: number };
-  throughputIncludedMBs: number;
-  throughputMax: number;
-  throughputAdjustable: boolean;
-  throughputCostAbove: number;
-  bestFor: string;
-}
-
-const VOLUME_TYPES: VolumeType[] = [
-  {
-    key: 'gp3', name: 'gp3 (General Purpose SSD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.08, iopsIncluded: 3000, iopsMax: 16000, iopsAdjustable: true,
-    iopsCostAbove: 0.005, throughputIncludedMBs: 125, throughputMax: 1000,
-    throughputAdjustable: true, throughputCostAbove: 0.04,
-    bestFor: 'Most workloads — best price/performance',
-  },
-  {
-    key: 'gp2', name: 'gp2 (General Purpose SSD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.10, iopsIncluded: 16000, iopsMax: 16000, iopsAdjustable: false,
-    iopsCostAbove: 0, throughputIncludedMBs: 250, throughputMax: 250,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Legacy — gp3 is almost always cheaper',
-  },
-  {
-    key: 'io2', name: 'io2 (Provisioned IOPS SSD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.125, iopsIncluded: 0, iopsMax: 64000, iopsAdjustable: true,
-    iopsCostAbove: 0.065,
-    iopsCostTier2: { above: 32000, rate: 0.046 },
-    throughputIncludedMBs: 1000, throughputMax: 1000,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Databases needing >16K IOPS, 99.999% durability',
-  },
-  {
-    key: 'io1', name: 'io1 (Provisioned IOPS SSD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.125, iopsIncluded: 0, iopsMax: 64000, iopsAdjustable: true,
-    iopsCostAbove: 0.065, throughputIncludedMBs: 1000, throughputMax: 1000,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Legacy — io2 has same price + better durability',
-  },
-  {
-    key: 'st1', name: 'st1 (Throughput Optimized HDD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.045, iopsIncluded: 500, iopsMax: 500, iopsAdjustable: false,
-    iopsCostAbove: 0, throughputIncludedMBs: 40, throughputMax: 40,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Big data, Kafka, data warehouses',
-  },
-  {
-    key: 'sc1', name: 'sc1 (Cold HDD)', provider: 'AWS', providerColor: '#FF9900',
-    basePerGB: 0.015, iopsIncluded: 250, iopsMax: 250, iopsAdjustable: false,
-    iopsCostAbove: 0, throughputIncludedMBs: 12, throughputMax: 12,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Cold archives, infrequent access',
-  },
-  {
-    key: 'azure-premium-v2', name: 'Premium SSD v2', provider: 'Azure', providerColor: '#0078D4',
-    basePerGB: 0.113, iopsIncluded: 3000, iopsMax: 80000, iopsAdjustable: true,
-    iopsCostAbove: 0.0057, throughputIncludedMBs: 125, throughputMax: 1200,
-    throughputAdjustable: true, throughputCostAbove: 0.048,
-    bestFor: 'Azure equivalent of gp3 — flexible performance',
-  },
-  {
-    key: 'azure-standard-ssd', name: 'Standard SSD', provider: 'Azure', providerColor: '#0078D4',
-    basePerGB: 0.06, iopsIncluded: 500, iopsMax: 500, iopsAdjustable: false,
-    iopsCostAbove: 0, throughputIncludedMBs: 60, throughputMax: 60,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'Azure budget option for light I/O workloads',
-  },
-  {
-    key: 'gcp-pd-balanced', name: 'PD-Balanced', provider: 'GCP', providerColor: '#4285F4',
-    basePerGB: 0.10, iopsIncluded: 15000, iopsMax: 15000, iopsAdjustable: false,
-    iopsCostAbove: 0, throughputIncludedMBs: 240, throughputMax: 240,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'GCP general purpose — balanced price/performance',
-  },
-  {
-    key: 'gcp-pd-ssd', name: 'PD-SSD', provider: 'GCP', providerColor: '#4285F4',
-    basePerGB: 0.17, iopsIncluded: 3000, iopsMax: 100000, iopsAdjustable: true,
-    iopsCostAbove: 0.005, throughputIncludedMBs: 240, throughputMax: 1200,
-    throughputAdjustable: false, throughputCostAbove: 0,
-    bestFor: 'GCP high-performance SSD',
-  },
-];
+import { estimateEbsCosts } from './pricing';
 
 function fmt(n: number): string {
   if (n >= 10000) return `$${Math.round(n).toLocaleString()}`;
   if (n >= 1000) return `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function calcMonthlyCost(vol: VolumeType, sizeGB: number, iops: number, throughputMBs: number, hours: number): number {
-  const fraction = hours / 730;
-  let cost = vol.basePerGB * sizeGB * fraction;
-
-  // IOPS cost
-  if (vol.iopsCostAbove > 0) {
-    const billableIops = Math.max(0, iops - vol.iopsIncluded);
-    if (vol.iopsCostTier2 && iops > vol.iopsCostTier2.above) {
-      const tier1Iops = Math.min(billableIops, vol.iopsCostTier2.above - vol.iopsIncluded);
-      const tier2Iops = iops - vol.iopsCostTier2.above;
-      cost += (tier1Iops * vol.iopsCostAbove + tier2Iops * vol.iopsCostTier2.rate) * fraction;
-    } else {
-      cost += billableIops * vol.iopsCostAbove * fraction;
-    }
-  }
-
-  // Throughput cost
-  if (vol.throughputCostAbove > 0 && vol.throughputAdjustable) {
-    const billableThroughput = Math.max(0, throughputMBs - vol.throughputIncludedMBs);
-    cost += billableThroughput * vol.throughputCostAbove * fraction;
-  }
-
-  return cost;
-}
-
-function getEffectiveIops(vol: VolumeType, sizeGB: number, iops: number): number {
-  if (vol.iopsAdjustable) return Math.min(iops, vol.iopsMax);
-  if (vol.key === 'gp2') return Math.min(Math.max(3 * sizeGB, 100), 16000);
-  return vol.iopsIncluded;
-}
-
-function getEffectiveThroughput(vol: VolumeType, throughputMBs: number): number {
-  if (vol.throughputAdjustable) return Math.min(throughputMBs, vol.throughputMax);
-  return vol.throughputIncludedMBs;
 }
 
 export default function EBSStorageCalculator() {
@@ -149,34 +19,9 @@ export default function EBSStorageCalculator() {
   const [volumes, setVolumes] = useState(1);
   const [hours, setHours] = useState(730);
 
-  const results = useMemo(() => {
-    const costs = VOLUME_TYPES.map(vol => {
-      const effectiveIops = getEffectiveIops(vol, sizeGB, iops);
-      const effectiveThroughput = getEffectiveThroughput(vol, throughputMBs);
-      const perVolume = calcMonthlyCost(vol, sizeGB, effectiveIops, effectiveThroughput, hours);
-      const total = perVolume * volumes;
-      return {
-        ...vol,
-        effectiveIops,
-        effectiveThroughput,
-        perVolume,
-        total,
-        annual: total * 12,
-      };
-    }).sort((a, b) => a.total - b.total);
-
-    const cheapest = costs[0];
-    const gp3 = costs.find(c => c.key === 'gp3')!;
-    const gp2 = costs.find(c => c.key === 'gp2')!;
-    const io2 = costs.find(c => c.key === 'io2')!;
-    const io1 = costs.find(c => c.key === 'io1')!;
-
-    const gp3VsGp2Savings = gp2.total > 0 ? ((gp2.total - gp3.total) / gp2.total) * 100 : 0;
-
-    return { costs, cheapest, gp3, gp2, io2, io1, gp3VsGp2Savings };
-  }, [sizeGB, iops, throughputMBs, volumes, hours]);
-
-  const maxCost = Math.max(...results.costs.map(c => c.total));
+  const results = useMemo(() => estimateEbsCosts(sizeGB, iops, throughputMBs, volumes, hours),
+    [sizeGB, iops, throughputMBs, volumes, hours]);
+  const maxCost = Math.max(0, ...results.costs.map(c => c.total ?? 0));
 
   return (
     <main className="min-h-screen pt-28 pb-20 calc-main">
@@ -186,7 +31,7 @@ export default function EBSStorageCalculator() {
           "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "EBS Volume Cost Calculator",
-          "description": "Compare AWS EBS (gp3, gp2, io2), Azure Disk, and GCP Persistent Disk monthly costs. gp3 saves 20% vs gp2 at baseline — see your exact number.",
+          "description": "Compare AWS EBS (gp3, gp2, io2), Azure Disk, and GCP Persistent Disk monthly costs. Compare illustrative costs and validated regional gp2/gp3 volume specifications.",
           "url": "https://costnimbus.com/calculators/ebs-storage",
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
@@ -213,7 +58,7 @@ export default function EBSStorageCalculator() {
               "name": "Should I use gp3 or gp2 for EBS volumes?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Almost always gp3. It costs 20% less than gp2 at baseline and includes 3,000 IOPS and 125 MB/s throughput for free. gp2 only makes sense if you need burst IOPS proportional to volume size."
+                "text": "gp3 storage costs 20% less than gp2 at baseline and includes 3,000 IOPS and 125 MiB/s. Compare sustained performance, size, and provisioning constraints."
               }
             },
             {
@@ -221,7 +66,7 @@ export default function EBSStorageCalculator() {
               "name": "When should I use io2 Block Express?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Use io2 for databases and latency-sensitive applications that need guaranteed IOPS above 16,000 or sub-millisecond latency. io2 Block Express supports up to 256,000 IOPS and 4,000 MB/s throughput."
+                "text": "Use io2 for databases and latency-sensitive applications that need guaranteed IOPS above 16,000 or sub-millisecond latency. io2 Block Express supports up to 256,000 IOPS and 4,000 MiB/s throughput."
               }
             }
           ]
@@ -249,7 +94,7 @@ export default function EBSStorageCalculator() {
           </h1>
           <p className="text-lg max-w-2xl calc-desc">
             Compare monthly costs across AWS EBS volume types, Azure Managed Disks, and GCP Persistent Disks.
-            gp3 saves ~20% vs gp2 at baseline — enter your specs and see your exact number.
+            gp3 storage rates are ~20% lower than gp2 at baseline — enter your specs and compare illustrative costs and validated gp2/gp3 volume specifications.
           </p>
         </div>
 
@@ -263,12 +108,12 @@ export default function EBSStorageCalculator() {
                   Storage Size
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-cyan">
-                  {sizeGB.toLocaleString()} GB
+                  {sizeGB.toLocaleString()} GiB
                 </span>
               </div>
               <input type="range" min={10} max={16000} step={10} value={sizeGB} onChange={e => setSizeGB(+e.target.value)}
                 className="w-full accent-cyan-400 mb-2"
-                aria-label="Storage size in gigabytes" />
+                aria-label="Storage size in GiB" />
               <div className="grid grid-cols-4 gap-1.5">
                 {[100, 500, 2000, 8000].map(v => (
                   <button key={v} onClick={() => setSizeGB(v)}
@@ -278,7 +123,7 @@ export default function EBSStorageCalculator() {
                       color: sizeGB === v ? 'var(--accent-cyan)' : 'var(--text-muted)',
                       border: `1px solid ${sizeGB === v ? 'rgba(0,212,255,0.3)' : 'transparent'}`,
                     }}>
-                    {v >= 1000 ? `${v / 1000}TB` : `${v}GB`}
+                    {v >= 1000 ? `${v.toLocaleString()} GiB` : `${v} GiB`}
                   </button>
                 ))}
               </div>
@@ -288,7 +133,7 @@ export default function EBSStorageCalculator() {
             <div className="rounded-2xl p-5 calc-panel">
               <div className="flex justify-between items-center mb-3">
                 <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  Provisioned IOPS
+                  Target sustained IOPS per volume
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-purple">
                   {iops.toLocaleString()}
@@ -296,7 +141,7 @@ export default function EBSStorageCalculator() {
               </div>
               <input type="range" min={100} max={64000} step={100} value={iops} onChange={e => setIops(+e.target.value)}
                 className="w-full accent-purple-400 mb-2"
-                aria-label="Provisioned IOPS" />
+                aria-label="Target sustained IOPS per volume" />
               <div className="grid grid-cols-4 gap-1.5">
                 {[3000, 8000, 16000, 64000].map(v => (
                   <button key={v} onClick={() => setIops(v)}
@@ -311,7 +156,7 @@ export default function EBSStorageCalculator() {
                 ))}
               </div>
               <p className="text-[10px] mt-2 calc-text-muted">
-                gp3: 3K–16K adjustable · gp2: 3×GB (auto) · io2: up to 64K · HDD types: fixed
+                gp3: up to 80K IOPS depending on size and throughput; this input models up to 64K. gp2: 3 IOPS/GiB baseline (100–16K).
               </p>
             </div>
 
@@ -319,15 +164,15 @@ export default function EBSStorageCalculator() {
             <div className="rounded-2xl p-5 calc-panel">
               <div className="flex justify-between items-center mb-3">
                 <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  Throughput (MB/s)
+                  Target throughput (MiB/s per volume)
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-cyan">
-                  {throughputMBs} MB/s
+                  {throughputMBs} MiB/s
                 </span>
               </div>
               <input type="range" min={12} max={1200} step={1} value={throughputMBs} onChange={e => setThroughputMBs(+e.target.value)}
                 className="w-full accent-cyan-400 mb-2"
-                aria-label="Throughput in megabytes per second" />
+                aria-label="Target throughput in MiB/s" />
               <div className="grid grid-cols-4 gap-1.5">
                 {[125, 250, 500, 1000].map(v => (
                   <button key={v} onClick={() => setThroughputMBs(v)}
@@ -337,12 +182,12 @@ export default function EBSStorageCalculator() {
                       color: throughputMBs === v ? 'var(--accent-cyan)' : 'var(--text-muted)',
                       border: `1px solid ${throughputMBs === v ? 'rgba(0,212,255,0.3)' : 'transparent'}`,
                     }}>
-                    {v} MB/s
+                    {v} MiB/s
                   </button>
                 ))}
               </div>
               <p className="text-[10px] mt-2 calc-text-muted">
-                gp3: 125–1,000 adjustable · Azure Premium v2: 125–1,200 · Others: fixed
+                gp3: 125–2,000 MiB/s, at most 0.25 MiB/s per provisioned IOPS; this input models up to 1,200.
               </p>
             </div>
 
@@ -378,7 +223,7 @@ export default function EBSStorageCalculator() {
             <div className="rounded-2xl p-5 calc-panel">
               <div className="flex justify-between items-center mb-3">
                 <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  Hours / Month
+                  Hours the volume exists per month
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-cyan">
                   {hours}h
@@ -386,7 +231,7 @@ export default function EBSStorageCalculator() {
               </div>
               <input type="range" min={1} max={730} step={1} value={hours} onChange={e => setHours(+e.target.value)}
                 className="w-full accent-cyan-400 mb-2"
-                aria-label="Hours per month" />
+                aria-label="Hours the volume exists per month" />
               <div className="grid grid-cols-3 gap-1.5">
                 {[160, 480, 730].map(v => (
                   <button key={v} onClick={() => setHours(v)}
@@ -396,10 +241,15 @@ export default function EBSStorageCalculator() {
                       color: hours === v ? 'var(--accent-cyan)' : 'var(--text-muted)',
                       border: `1px solid ${hours === v ? 'rgba(0,212,255,0.3)' : 'transparent'}`,
                     }}>
-                    {v === 160 ? '20% (dev)' : v === 480 ? '66% (partial)' : '100% (full)'}
+                    {v === 160 ? '160h provisioned' : v === 480 ? '480h provisioned' : 'Full month'}
                   </button>
                 ))}
               </div>
+              <p className="text-xs mt-3 calc-text-muted">
+                Keep Full month for volumes retained between compute runs, even if instances are stopped or disks detached.
+                Use a shorter duration only when the volume is released; estimates prorate a 730-hour modeled month.
+                Other providers may meter differently.
+              </p>
             </div>
 
             {/* Config summary */}
@@ -409,12 +259,12 @@ export default function EBSStorageCalculator() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
-                  ['Storage', `${sizeGB.toLocaleString()} GB`],
+                  ['Storage', `${sizeGB.toLocaleString()} GiB`],
                   ['IOPS', iops.toLocaleString()],
-                  ['Throughput', `${throughputMBs} MB/s`],
+                  ['Throughput', `${throughputMBs} MiB/s`],
                   ['Volumes', `${volumes}x`],
-                  ['Usage', `${hours}h/mo`],
-                  ['Total Storage', `${(sizeGB * volumes / 1000).toFixed(1)} TB`],
+                  ['Provisioned time', `${hours}h/mo`],
+                  ['Total Storage', `${(sizeGB * volumes / 1024).toFixed(2)} TiB`],
                 ].map(([label, val]) => (
                   <div key={String(label)}>
                     <span className="calc-text-muted">{label}: </span>
@@ -442,8 +292,8 @@ export default function EBSStorageCalculator() {
                       gp3 saves {results.gp3VsGp2Savings.toFixed(1)}% vs gp2
                     </div>
                     <div className="text-xs calc-text-secondary">
-                      You&apos;d save <span className="font-bold calc-text-green">{fmt((results.gp2.total - results.gp3.total) * 12)}/year</span> by
-                      switching from gp2 to gp3. gp3 is cheaper at baseline with independently adjustable IOPS and throughput.
+                      You&apos;d save <span className="font-bold calc-text-green">{fmt(results.gp3VsGp2AnnualSavings)}/year</span> by
+                      switching from gp2 to gp3. Both rows meet the modeled sustained volume targets.
                     </div>
                   </div>
                 </div>
@@ -455,7 +305,7 @@ export default function EBSStorageCalculator() {
               <div className="flex items-center gap-3">
                 <span className="text-xl">📌</span>
                 <div className="text-xs calc-text-secondary">
-                  <span className="font-bold calc-text-cyan">io2 vs io1:</span> Same price per GB and IOPS, but io2 offers 99.999% durability (vs 99.8–99.9% for io1). Always pick io2 over io1 for new deployments.
+                  <span className="font-bold calc-text-cyan">io2 vs io1:</span> Compare current regional tier pricing and performance specifications before provisioning either; these rows are not validated here.
                 </div>
               </div>
             </div>
@@ -463,12 +313,17 @@ export default function EBSStorageCalculator() {
             {/* Sorted bar chart */}
             <div className="rounded-2xl p-6 calc-panel">
               <h3 className="text-xs font-bold uppercase tracking-[0.2em] mb-5 calc-text-muted">
-                Monthly Cost by Volume Type (sorted cheapest first)
+                Monthly Cost by Volume Type (sorted by estimated price)
               </h3>
+              <p className="text-xs mb-4 calc-text-muted">
+                The trophy marks the lowest-priced validated match (regional AWS gp2/gp3 only).
+                Other rows are illustrative, not validated alternatives. Actual performance also depends on instance limits and I/O size.
+              </p>
+              {!results.cheapest && <p className="text-sm mb-4 calc-text-muted">No validated match for these targets.</p>}
               <div className="space-y-3">
-                {results.costs.map((vol, i) => {
-                  const pct = maxCost > 0 ? (vol.total / maxCost) * 100 : 0;
-                  const isCheapest = i === 0;
+                {results.costs.map(vol => {
+                  const pct = maxCost > 0 ? ((vol.total ?? 0) / maxCost) * 100 : 0;
+                  const isCheapest = vol.key === results.cheapest?.key;
                   const barColor = vol.provider === 'AWS' ? '#FF9900' : vol.provider === 'Azure' ? '#0078D4' : '#4285F4';
                   return (
                     <div key={vol.key}>
@@ -484,17 +339,18 @@ export default function EBSStorageCalculator() {
                           </span>
                         </div>
                         <span className="text-sm font-bold font-mono" style={{ color: isCheapest ? '#4ade80' : 'var(--text-primary)' }}>
-                          {fmt(vol.total)}/mo
+                          {vol.total === null ? 'Not available' : `${fmt(vol.total)}/mo`}
                         </span>
                       </div>
                       <div className="h-2.5 rounded-full overflow-hidden calc-bar-bg">
                         <div className="h-full rounded-full transition-all duration-700"
-                          style={{ width: `${Math.max(2, pct)}%`, background: isCheapest ? '#4ade80' : barColor + 'AA' }} />
+                          style={{ width: `${vol.total === null ? 0 : Math.max(2, pct)}%`, background: isCheapest ? '#4ade80' : barColor + 'AA' }} />
                       </div>
                       <div className="flex justify-between mt-1 text-[10px] calc-text-muted">
-                        <span>{vol.effectiveIops.toLocaleString()} IOPS · {vol.effectiveThroughput} MB/s</span>
-                        <span>{fmt(vol.annual)}/yr</span>
+                        <span>{vol.match !== 'unverified' && vol.total !== null && `${vol.effectiveIops.toLocaleString()} IOPS · ${vol.effectiveThroughput} MiB/s`}</span>
+                        <span>{vol.annual === null ? '' : `${fmt(vol.annual)}/yr`}</span>
                       </div>
+                      <p className="text-xs mt-1 calc-text-muted">{vol.reason}</p>
                     </div>
                   );
                 })}
@@ -510,22 +366,23 @@ export default function EBSStorageCalculator() {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="calc-border-row">
-                      {['Volume Type', 'Provider', '/mo', 'Annual'].map(h => (
+                      {['Volume Type', 'Provider', '/mo', 'Annual', 'Eligibility'].map(h => (
                         <th key={h} className="pb-3 text-left font-bold uppercase tracking-wider calc-text-muted">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {results.costs.map((vol, i) => {
+                    {results.costs.map(vol => {
                       const barColor = vol.provider === 'AWS' ? '#FF9900' : vol.provider === 'Azure' ? '#0078D4' : '#4285F4';
                       return (
                         <tr key={vol.key} className="calc-border-row">
-                          <td className="py-2.5 font-semibold" style={{ color: i === 0 ? '#4ade80' : 'var(--text-primary)' }}>
-                            {i === 0 && '🏆 '}{vol.key}
+                          <td className="py-2.5 font-semibold" style={{ color: vol.key === results.cheapest?.key ? '#4ade80' : 'var(--text-primary)' }}>
+                            {vol.key === results.cheapest?.key && '🏆 '}{vol.key}
                           </td>
                           <td className="py-2.5" style={{ color: barColor }}>{vol.provider}</td>
-                          <td className="py-2.5 font-mono font-bold calc-text-primary">{fmt(vol.total)}</td>
-                          <td className="py-2.5 font-mono calc-text-secondary">{fmt(vol.annual)}</td>
+                          <td className="py-2.5 font-mono font-bold calc-text-primary">{vol.total === null ? 'Not available' : fmt(vol.total)}</td>
+                          <td className="py-2.5 font-mono calc-text-secondary">{vol.annual === null ? '—' : fmt(vol.annual)}</td>
+                          <td className="py-2.5 calc-text-muted">{vol.match === 'eligible' ? 'Meets targets' : vol.match === 'does-not-meet' ? 'Does not meet targets' : 'Unverified'}</td>
                         </tr>
                       );
                     })}
@@ -541,8 +398,8 @@ export default function EBSStorageCalculator() {
               </h3>
               <div className="space-y-3">
                 {[
-                  { color: '#FF9900', label: 'gp3', text: 'Most workloads. Best price/performance for general SSDs. Independently tune IOPS + throughput.' },
-                  { color: '#FF9900', label: 'io2', text: 'Databases needing >16K IOPS or 99.999% durability. Production MySQL, PostgreSQL, Oracle.' },
+                  { color: '#FF9900', label: 'gp3', text: 'Most workloads. General-purpose SSD. Tune IOPS and throughput within size and ratio limits.' },
+                  { color: '#FF9900', label: 'io2', text: 'Databases needing higher performance or durability. Production MySQL, PostgreSQL, Oracle.' },
                   { color: '#FF9900', label: 'st1', text: 'Big data, Kafka, data warehouses, log processing. Sequential read/write at low cost.' },
                   { color: '#FF9900', label: 'sc1', text: 'Cold archives, infrequent access. Cheapest AWS block storage.' },
                   { color: '#0078D4', label: 'Azure Premium v2', text: 'Azure workloads needing flexible IOPS/throughput tuning, like gp3 on AWS.' },
@@ -571,12 +428,14 @@ export default function EBSStorageCalculator() {
                 Pricing Notes
               </div>
               <ul className="text-xs space-y-1.5 calc-text-muted">
-                <li>• AWS prices: us-east-1 region. Azure/GCP: US equivalent regions</li>
-                <li>• gp2 IOPS calculated as min(3 × GB, 16,000) — included in base price</li>
+                <li>• Validated gp2/gp3 estimates use US East (N. Virginia) rates and GiB/MiB/s. Other rows retain approximate US-region rates; provider billing units and limits may differ.</li>
+                <li>• gp2 baseline IOPS calculated as max(100, min(3 × GiB, 16,000)) — included in base price</li>
                 <li>• io2 IOPS pricing: $0.065/IOPS up to 32K, $0.046/IOPS above 32K</li>
-                <li>• HDD types (st1/sc1) have fixed IOPS and throughput limits</li>
-                <li>• Snapshot costs not included (add ~$0.05/GB-month for AWS)</li>
-                <li>• Prices updated Q1 2026 — verify at provider pricing pages</li>
+                <li>• Other providers and AWS volume types have illustrative legacy rates only; performance and billing constraints are not validated here</li>
+                <li>• Snapshots excluded; AWS Standard snapshot storage is billed on stored blocks, not provisioned volume size</li>
+                <li>• gp2/gp3 rates and specifications checked December 2026; other rates remain illustrative.
+                  See <a className="underline" href="https://aws.amazon.com/ebs/pricing/">AWS pricing</a> and{' '}
+                  <a className="underline" href="https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html">volume specifications</a>.</li>
               </ul>
             </div>
           </div>
