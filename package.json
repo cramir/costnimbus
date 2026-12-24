@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node --test scripts/article-visibility.test.mjs",
     "build": "node scripts/generate-build-assets.mjs && node scripts/verify-feed.mjs && next build",
     "start": "next start",
     "lint": "eslint",

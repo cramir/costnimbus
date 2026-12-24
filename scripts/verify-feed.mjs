@@ -5,11 +5,11 @@
 
 import fs from 'fs';
 import path from 'path';
+import { publicArticleSources } from '../src/lib/article-sources.mjs';
 
 const feedPath = process.argv[2]
   ? path.resolve(process.argv[2])
   : path.join(process.cwd(), 'public/feed.xml');
-const contentDir = path.join(process.cwd(), 'src/content');
 
 const problems = [];
 
@@ -45,7 +45,6 @@ const bareAmp = /&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/;
 
 const seenLinks = new Set();
 let prevTime = Infinity;
-let datedItems = 0;
 
 items.forEach((item, i) => {
   const n = i + 1;
@@ -66,7 +65,6 @@ items.forEach((item, i) => {
     const t = Date.parse(pubDate[1]);
     if (Number.isNaN(t)) problems.push(`item ${n}: pubDate does not parse: ${pubDate[1]}`);
     else {
-      datedItems++;
       if (t > prevTime) problems.push(`item ${n}: pubDate is newer than the previous item (feed must be newest first)`);
       prevTime = t;
     }
@@ -74,15 +72,14 @@ items.forEach((item, i) => {
   if (bareAmp.test(item)) problems.push(`item ${n}: unescaped ampersand`);
 });
 
-// Item count must match source articles
-let sourceCount = null;
-try {
-  sourceCount = fs.readdirSync(contentDir).filter((f) => f.endsWith('.md') || f.endsWith('.mdx')).length;
-} catch {
-  // content dir unreadable here; skip the count check
+// A matching count alone cannot detect a draft replacing a published article.
+const sources = publicArticleSources();
+const expected = new Set(sources.map(({ slug }) => `https://costnimbus.com/article/${slug}/`));
+if (items.length !== expected.size) {
+  problems.push(`item count ${items.length} != public article count ${expected.size}`);
 }
-if (sourceCount !== null && items.length !== sourceCount) {
-  problems.push(`item count ${items.length} != source article files ${sourceCount}`);
+if ([...seenLinks].some(link => !expected.has(link))) {
+  problems.push('feed contains a link outside the public article list');
 }
 
 if (problems.length > 0) {
@@ -92,6 +89,6 @@ if (problems.length > 0) {
 }
 
 console.log(`ok ${feedPath}`);
-console.log(`  items: ${items.length} (matches ${sourceCount} source files), all dated, newest first`);
+console.log(`  items: ${items.length} (matches ${expected.size} public articles), all dated, newest first`);
 console.log('  channel: rss 2.0 + atom self link + core fields present');
 console.log('  per item: title, link, guid, description, pubDate, escaping all pass');
