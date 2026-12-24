@@ -45,5 +45,43 @@ test('provisioned infrastructure is billed even at zero traffic', () => {
   const r = estimate({ dataGB: 0 });
   assert.equal(cents(r.optimizedMonthly), 12045);
   assert.equal(cents(r.savings), -2190);
-  assert.equal(estimate({ dataGB: 0, hoursMonth: 0 }).savingsPercent, 0);
+  assert.equal(estimate({ dataGB: 0, hoursMonth: 0 }).savingsPercent, null);
+});
+
+test('unknown hours preserve known components but withhold totals and savings', () => {
+  const withoutHours = { ...defaults };
+  delete withoutHours.retireNat;
+  assert.equal(estimateNatCosts(withoutHours).optimizedMonthly, null);
+  assert.equal(estimateNatCosts({ ...withoutHours, retireNat: null }).optimizedMonthly, null);
+  const r = estimate({ remainingGatewayHours: null });
+  assert.equal(r.hoursError, null);
+  assert.equal(r.natRetired, false);
+  assert.equal(r.retainedNatHours, null);
+  assert.deepEqual([r.currentMonthly, r.retainedNatData, r.interfaceHours, r.interfaceData].map(cents),
+    [54855, 6750, 2190, 1000]);
+  assert.equal(r.optimizedMonthly, null);
+  assert.equal(r.savings, null);
+  assert.equal(r.savingsPercent, null);
+});
+
+test('partial and full hours are independent of data charges', () => {
+  assert.equal(cents(estimate({ remainingGatewayHours: 2190 }).optimizedMonthly), 19795);
+  assert.equal(cents(estimate({ remainingGatewayHours: 730 }).optimizedMonthly), 13225);
+  assert.equal(cents(estimate({ remainingGatewayHours: 730, dataGB: 0 }).optimizedMonthly), 5475);
+  assert.equal(cents(estimate({ remainingGatewayHours: 2190, dataGB: 0 }).optimizedMonthly), 12045);
+  assert.equal(cents(estimate({ remainingGatewayHours: 730, s3Traffic: 75 }).optimizedMonthly), 6475);
+});
+
+test('zero requires no remaining NAT share and preserves both interface charges', () => {
+  const r = estimate({ remainingGatewayHours: 0, s3Traffic: 75 });
+  assert.equal(r.natRetired, true);
+  assert.equal(cents(r.optimizedMonthly), 3190);
+  for (const remainingGatewayHours of [0, -1, 2191, 1.5, NaN, Infinity]) {
+    const invalid = estimate({ remainingGatewayHours });
+    assert.ok(invalid.hoursError);
+    assert.equal(invalid.savings, null);
+    assert.equal(invalid.optimizedMonthly, null);
+  }
+  assert.ok(estimate({ remainingGatewayHours: 2190, azCount: 2 }).hoursError);
+  assert.equal(estimate({ remainingGatewayHours: 0, hoursMonth: 0, dataGB: 0 }).savingsPercent, null);
 });

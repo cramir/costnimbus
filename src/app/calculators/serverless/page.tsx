@@ -654,7 +654,7 @@ export default function ServerlessCostCalculator() {
             {[
               { href: '/calculators/cloud-compare', icon: '⚖️', title: 'Cloud Provider Comparison', desc: 'AWS vs Azure vs GCP for compute, storage & egress' },
               { href: '/calculators/managed-db', icon: '🗃️', title: 'Managed Database Calculator', desc: 'RDS vs Aurora vs PlanetScale vs Neon' },
-              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Save 80–91% with VPC endpoints' },
+              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Compare NAT and VPC endpoint charges' },
             ].map(r => (
               <Link key={r.href} href={r.href}
                 className="group rounded-xl p-4 flex items-start gap-3 transition-all hover:-translate-y-0.5 calc-panel">

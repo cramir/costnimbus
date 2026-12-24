@@ -78,7 +78,7 @@ export default function HomeContent({ articles }: { articles: Article[] }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
             {[
-              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'See how much VPC endpoints save vs. NAT Gateway. Most teams cut 80–91%.', badge: 'Popular', badgeColor: 'var(--accent-cyan)', saving: 'Up to 91% off' },
+              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Compare endpoint charges with the cost of keeping NAT gateways running.', badge: 'Popular', badgeColor: 'var(--accent-cyan)', saving: 'Compare monthly costs' },
               { href: '/calculators/storage', icon: '🗄️', title: 'S3 vs R2 vs Backblaze', desc: "R2's zero-egress model saves 60–80% vs S3 for most storage workloads.", badge: 'New', badgeColor: '#4ade80', saving: 'Up to 80% off' },
               { href: '/calculators/managed-db', icon: '🗃️', title: 'Managed Database TCO', desc: 'RDS vs Aurora vs PlanetScale vs Neon — real cost for your instance + I/O mix.', badge: 'New', badgeColor: '#4ade80', saving: 'Find the cheapest DB' },
               { href: '/calculators/cloud-compare', icon: '⚖️', title: 'AWS vs Azure vs GCP', desc: 'Compare compute, storage, and egress across all three major clouds.', badge: 'New', badgeColor: '#4ade80', saving: 'Pick the winner' },

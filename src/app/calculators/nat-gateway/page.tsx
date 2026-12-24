@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
 import { estimateNatCosts, NAT_PRICE_PER_GB, NAT_PRICE_PER_HOUR } from './pricing';
@@ -13,10 +13,14 @@ export default function NatGatewayCalculator() {
   const [dynTraffic, setDynTraffic] = useState(15);  // % going to DynamoDB
   const [otherEndpointTraffic, setOtherEndpointTraffic] = useState(10); // % to other services
 
-  const [retireNat, setRetireNat] = useState(false);
-  const results = useMemo(() => estimateNatCosts({
-    dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic, retireNat,
-  }), [dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic, retireNat]);
+  const [hoursInput, setHoursInput] = useState('');
+  const input = hoursInput.trim();
+  const results = estimateNatCosts({
+    dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic,
+    remainingGatewayHours: input === '' ? null : /^\d+$/.test(input) ? Number(input) : NaN,
+  });
+  const { savings, savingsPercent, hoursError } = results;
+  const increase = savings !== null && savings < 0;
 
   const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
   const fmt = (n: number) => currency.format(n);
@@ -157,7 +161,7 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={s3Traffic}
                   min={0} max={100} step={1}
-                  onChange={(value) => { setS3Traffic(Math.min(value, 100 - dynTraffic - otherEndpointTraffic)); setRetireNat(false); }}
+                  onChange={(value) => { setS3Traffic(Math.min(value, 100 - dynTraffic - otherEndpointTraffic)); }}
                   hint="Gateway endpoint → FREE (no data charge)"
                   accentColor="var(--accent-cyan)"
                 />
@@ -166,7 +170,7 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={dynTraffic}
                   min={0} max={100} step={1}
-                  onChange={(value) => { setDynTraffic(Math.min(value, 100 - s3Traffic - otherEndpointTraffic)); setRetireNat(false); }}
+                  onChange={(value) => { setDynTraffic(Math.min(value, 100 - s3Traffic - otherEndpointTraffic)); }}
                   hint="Gateway endpoint → FREE (no data charge)"
                   accentColor="var(--accent-cyan)"
                 />
@@ -175,7 +179,7 @@ export default function NatGatewayCalculator() {
                   unit="%"
                   value={otherEndpointTraffic}
                   min={0} max={100} step={1}
-                  onChange={(value) => { setOtherEndpointTraffic(Math.min(value, 100 - s3Traffic - dynTraffic)); setRetireNat(false); }}
+                  onChange={(value) => { setOtherEndpointTraffic(Math.min(value, 100 - s3Traffic - dynTraffic)); }}
                   hint="One interface endpoint: $0.01/AZ/hr plus $0.01/GB"
                   accentColor="var(--accent-purple)"
                 />
@@ -195,18 +199,22 @@ export default function NatGatewayCalculator() {
           </div>
 
           <div className="rounded-2xl p-6 calc-panel">
-            <label className="flex items-center gap-3 text-sm font-semibold calc-text-primary">
-              <input
-                type="checkbox"
-                checked={results.natRetired}
-                disabled={results.remainingPct > 0}
-                aria-describedby="nat-retirement-hint"
-                onChange={(event) => setRetireNat(event.target.checked)}
-              />
-              Model retiring all NAT gateways
+            <label htmlFor="nat-hours" className="block text-sm font-semibold calc-text-primary">
+              NAT gateway-hours after adding endpoints
             </label>
-            <p id="nat-retirement-hint" className="mt-2 text-xs calc-text-muted">
-              Available only with 0% remaining NAT traffic. Confirm no other workloads depend on NAT before removing it.
+            <input
+              id="nat-hours" type="text" inputMode="numeric" placeholder="Unknown"
+              value={hoursInput} onChange={e => setHoursInput(e.target.value)}
+              aria-invalid={!!hoursError} aria-describedby="nat-hours-hint nat-hours-error"
+              className="mt-2 w-full rounded-lg border p-3 calc-bg-card calc-text-primary"
+            />
+            <p id="nat-hours-hint" className="mt-2 text-xs calc-text-muted">
+              Add the billed hours of all retained gateways, including idle time.
+              Keeping all {azCount} for {hoursMonth} hours gives {azCount * hoursMonth} gateway-hours.
+              Enter 0 only if all gateways are retired and no traffic needs NAT. Leave blank if unknown.
+            </p>
+            <p id="nat-hours-error" role="status" className="mt-2 text-sm calc-text-primary">
+              {hoursError}
             </p>
           </div>
 
@@ -233,7 +241,7 @@ export default function NatGatewayCalculator() {
 
             <div className="relative">
               <div className="text-xs font-bold uppercase tracking-[0.2em] mb-2 calc-text-muted">
-                Estimated Monthly Savings
+                {increase ? 'Estimated Monthly Increase' : 'Estimated Monthly Savings'}
               </div>
               <div className="text-5xl font-extrabold mb-1"
                 style={{
@@ -242,20 +250,29 @@ export default function NatGatewayCalculator() {
                   WebkitBackgroundClip: 'text',
                   WebkitTextFillColor: 'transparent',
                 }}>
-                {fmtK(results.savings)}
+                {savings === null ? 'Unknown' : fmtK(Math.abs(savings))}
               </div>
-              <div className="text-2xl font-bold mb-4 calc-text-green">
-                {Math.abs(results.savingsPercent).toFixed(0)}% {results.savings < 0 ? 'increase' : 'reduction'}
-              </div>
-              <div className="text-sm calc-text-muted">
-                {fmtK(Math.abs(results.savings) * 12)}/year {results.savings < 0 ? 'in additional modeled costs' : 'in modeled savings'}
-              </div>
+              {savings === null ? (
+                <div className="text-sm calc-text-muted">
+                  {hoursError || 'Enter remaining NAT gateway-hours to estimate savings.'}
+                </div>
+              ) : (
+                <>
+                  <div className="text-2xl font-bold mb-4 calc-text-primary">
+                    {savingsPercent === null ? 'Percentage unavailable'
+                      : Math.abs(savingsPercent).toFixed(2) + (increase ? '% increase' : '% reduction')}
+                  </div>
+                  <div className="text-sm calc-text-muted">
+                    {fmtK(Math.abs(savings) * 12)}/year {increase ? 'in additional modeled costs' : 'in modeled savings'}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
           {/* Before/After */}
           <div className="rounded-2xl overflow-hidden calc-panel">
-            <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="grid sm:grid-cols-2 sm:divide-x" style={{ borderColor: 'var(--border-subtle)' }}>
               <CostColumn
                 label="Before"
                 total={results.currentMonthly}
@@ -291,7 +308,7 @@ export default function NatGatewayCalculator() {
           {/* Savings Bar */}
           <div className="rounded-2xl p-6 calc-panel">
             <div className="text-xs font-bold uppercase tracking-[0.2em] mb-4 calc-text-muted">
-              Savings Breakdown
+              Traffic Breakdown
             </div>
             <SavingsBar
               s3Pct={s3Traffic} dynPct={dynTraffic}
@@ -369,20 +386,20 @@ function SliderInput({
 }
 
 function CostColumn({ label, total, rows, color, fmt }: {
-  label: string; total: number; rows: { label: string; value: number }[]; color: string; fmt: (n: number) => string;
+  label: string; total: number | null; rows: { label: string; value: number | null }[]; color: string; fmt: (n: number) => string;
 }) {
   return (
     <div className="p-6">
       <div className="text-xs font-bold uppercase tracking-[0.15em] mb-4 calc-text-muted">{label}</div>
       <div className="text-2xl font-extrabold mb-4" style={{ fontFamily: 'var(--font-space-grotesk)', color }}>
-        {fmt(total)}
+        {total === null ? 'Unknown' : fmt(total)}
         <span className="text-xs font-normal ml-1 calc-text-muted">/mo</span>
       </div>
       <div className="space-y-2">
         {rows.map(({ label: l, value }) => (
           <div key={l} className="flex justify-between text-xs calc-text-muted">
             <span>{l}</span>
-            <span className="font-medium calc-text-secondary">{fmt(value)}</span>
+            <span className="font-medium calc-text-secondary">{value === null ? 'Unknown' : fmt(value)}</span>
           </div>
         ))}
       </div>
@@ -435,12 +452,12 @@ function ArchitectureDiagram({ s3Pct, dynPct, otherPct, remainPct, natRetired }:
             {s3Pct > 0 && <FlowArrow label="→ S3 Gateway" sub="FREE" color="#4ade80" />}
             {dynPct > 0 && <FlowArrow label="→ DynamoDB GW" sub="FREE" color="#4ade80" />}
             {otherPct > 0 && <FlowArrow label="→ Interface EP" sub="$0.01/AZ/hr + $0.01/GB" color="#a78bfa" />}
-            {!natRetired && <FlowArrow label="→ NAT Gateway" sub="$0.045/AZ/hr + $0.045/GB" color="#f87171" />}
+            {!natRetired && <FlowArrow label="→ NAT Gateway" sub="$0.045/gateway-hour + $0.045/GB" color="#f87171" />}
           </div>
         </div>
         <div className="text-xs text-center calc-text-muted">
           {natRetired ? 'This scenario retires NAT.' :
-            `${100 - remainPct}% of data moved off NAT; NAT hourly charges remain.`}
+            `${100 - remainPct}% of data moved off NAT. Provisioned gateways still incur hourly charges.`}
         </div>
       </div>
     </div>

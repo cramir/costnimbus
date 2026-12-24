@@ -1,21 +1,23 @@
 import type { Metadata } from 'next';
 
+const description = 'Compare AWS NAT and VPC endpoint costs using traffic shares and remaining NAT gateway-hours.';
+
 export const metadata: Metadata = {
   title: 'NAT Gateway Cost Calculator',
-  description: 'Calculate how much you can save by replacing AWS NAT Gateway with VPC endpoints. Engineers routinely cut 80–91% off their NAT bills. Free, real numbers.',
+  description,
   keywords: 'NAT gateway cost, AWS NAT gateway savings, VPC endpoints, AWS cost optimization, NAT gateway calculator',
   alternates: {
     canonical: '/calculators/nat-gateway/',
   },
   openGraph: {
     title: 'NAT Gateway Cost Calculator | Cost Nimbus',
-    description: 'See your exact NAT Gateway savings with VPC endpoints. Up to 91% cost reduction. No signup required.',
+    description,
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'NAT Gateway Cost Calculator | Cost Nimbus',
-    description: 'See your exact NAT Gateway savings with VPC endpoints. Up to 91% cost reduction.',
+    description,
   },
 };
 
