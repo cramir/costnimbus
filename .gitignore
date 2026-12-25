@@ -42,3 +42,9 @@ next-env.d.ts
 
 # static export output
 /dist/
+
+# Keep unpublished articles outside the project. These patterns also guard common local draft names.
+/drafts/
+/src/content/**/drafts/
+/src/content/**/*.draft.md
+/src/content/**/*.draft.mdx

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 
-function isPublic(data) {
+export function isPublic(data) {
   if (typeof data.title !== 'string' || !data.title.trim()) return false;
   // Preserve legacy articles. An explicit flag must unambiguously mean public.
   return !Object.hasOwn(data, 'draft') || data.draft === false ||
