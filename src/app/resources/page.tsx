@@ -174,10 +174,10 @@ const categories: Category[] = [
       {
         name: 'NAT Gateway Calculator',
         url: '/calculators/nat-gateway',
-        description: 'Calculate exact savings from replacing AWS NAT Gateway with VPC endpoints. See the 91% savings scenario with your actual numbers.',
+        description: 'Compare VPC endpoint charges with retained NAT gateway-hours and the traffic that still uses NAT.',
         tags: ['AWS', 'Networking', 'VPC'],
         license: 'Free',
-        highlight: 'Shows before/after architecture',
+        highlight: 'Includes partial months and idle gateway hours',
       },
       {
         name: 'Storage Cost Calculator',

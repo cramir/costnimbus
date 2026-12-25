@@ -61,3 +61,38 @@ test('only published articles reach lookups, RSS and both text exports', t => {
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /outside the public article list/);
 });
+
+test('built routes and article indexes reject extra and substituted drafts without logging their slugs', t => {
+  const root = fs.mkdtempSync(path.join(tmpdir(), 'costnimbus-static-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (name, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, name)), {recursive:true});
+    fs.writeFileSync(path.join(root, name), value);
+  };
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('./verify-static-articles.mjs', import.meta.url))],
+    {cwd:root, encoding:'utf8'});
+  write('src/content/item.md', '---\ntitle: Example\n---\nBody');
+  write('src/content/withheld-fixture.md', '---\ntitle: Unreleased\ndraft: true\n---\nBody');
+  write('dist/article/item/index.html','Example');
+  const url = 'https://costnimbus.com/article/item';
+  const indexes = {
+    'dist/sitemap.xml': '<loc>' + url + '</loc>',
+    'dist/feed.xml': '<link>' + url + '/</link>',
+    'dist/llms.txt': '- [Example](' + url + '): summary',
+    'dist/llms-full.txt': 'Source: ' + url + '\n',
+  };
+  for (const [name, value] of Object.entries(indexes)) write(name, value);
+  assert.equal(run().status, 0);
+  const rejected = () => {
+    const {status, stdout, stderr} = run();
+    assert.equal(status, 1);
+    assert.doesNotMatch(stdout + stderr, /withheld-fixture/);
+  };
+  for (const [name, value] of Object.entries(indexes)) {
+    write(name, value.replace('/item', '/withheld-fixture'));
+    rejected();
+    write(name, value);
+  }
+  write('dist/article/withheld-fixture/index.html', 'Unreleased');
+  rejected();
+});
