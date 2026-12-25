@@ -16,7 +16,8 @@ const response = (text, type, status = 200) => new Response(text, { status, head
 test('matches full decimal rates including minified literals', () => {
   for (const v of ['.1', '0.1', '0.10']) assert.ok(hasRate('rate:' + v, '0.10'));
   assert.ok(hasRate('rate:4.3,', '4.30'));
-  for (const v of ['14.30', '4.31', '4.301', '4.3e5', '-4.3']) assert.ok(!hasRate(v, '4.30'));
+  assert.ok(hasRate('4.30;', '4.30'));
+  for (const v of ['14.3', '14.30', '34.30', '3.4.30', '4.31', '4.301', '4.3e5', '-4.3']) assert.ok(!hasRate(v, '4.30'));
   for (const v of ['10.1', '1.1', '.11']) assert.ok(!hasRate(v, '0.10'));
 });
 
@@ -30,8 +31,45 @@ test('both Next layouts and deduplication with query strings', async t => {
   });
   const r = await fetchLive(manifest);
   assert.equal(r.chunkCount, 2);
+  assert.deepEqual([r.loaded, r.failed, r.verified], [2, 0, true]);
   assert.deepEqual(calls, ['/siem/', js, '/_next/static/chunks/a.js?v=1'].map(p => manifest.site + p));
 });
+
+test('limits concurrent bundle requests and respects the overall deadline', async t => {
+  const page = Array.from({ length: 8 }, (_, i) => tag(js + '?' + i)).join('');
+  let active = 0;
+  let peak = 0;
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    signal.throwIfAborted();
+    if (url.endsWith('/')) return response(page, 'text/html');
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return response('rate=4.3', 'text/javascript');
+  });
+  const complete = await fetchLive(manifest);
+  assert.equal(peak, 5);
+  assert.equal(complete.loaded, 8);
+  const cancelled = await fetchLive(manifest, AbortSignal.abort());
+  assert.equal(cancelled.verified, false);
+  assert.equal(cancelled.body, '');
+});
+
+for (const layout of ['chunks', 'immutable/chunks']) {
+  test(layout + ' counts distinct failed assets and withholds partial results', async t => {
+    const base = '/_next/static/' + layout + '/';
+    const page = ['a', 'a', 'b', 'c'].map(id => tag(base + id + '.js')).join('');
+    t.mock.method(globalThis, 'fetch', async url => {
+      if (url.endsWith('/')) return response(page, 'text/html');
+      if (url.endsWith('a.js')) return response('x:4.3', 'application/javascript');
+      return response('error:4.3', 'text/html', url.endsWith('b.js') ? 404 : 200);
+    });
+    const r = await fetchLive(manifest);
+    assert.deepEqual([r.chunkCount, r.loaded, r.failed, r.verified], [3, 1, 2, false]);
+    assert.ok(r.error);
+    assert.equal(r.body, '');
+  });
+}
 
 test('missing, partial, failed or non-JS responses cannot verify', async t => {
   const many = Array.from({length:26}, (_, i) => tag(js + '?' + i)).join('');
@@ -53,6 +91,7 @@ test('missing, partial, failed or non-JS responses cannot verify', async t => {
   for (queue of cases) {
     const r = await fetchLive(manifest);
     assert.ok(r.error);
+    assert.equal(r.verified, false);
     assert.equal(r.body, '');
     assert.equal(queue.length, 0);
   }
@@ -68,18 +107,26 @@ test('--record writes only when both repository and live checks pass', t => {
   fs.writeFileSync(path.join(dir, 'rate-manifest.json'), JSON.stringify({
     ...manifest, repoFile: 'rates', markers: [{label: 'sample', value: '4.30'}],
   }));
-  for (const [repo, status, expected] of [['4.3', 503, 1], ['4.31', 200, 1], ['4.3', 200, 0]]) {
+  for (const [repo, status, rate, expected] of [
+    ['4.3', 503, '4.3', 1], ['4.31', 200, '4.3', 1],
+    ['4.3', 200, '4.31', 1], ['4.3', 200, '4.3', 0],
+  ]) {
     fs.writeFileSync(path.join(root, 'rates'), repo);
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
       process.argv.push('--record');
       globalThis.fetch = async url => url.endsWith('.js')
-        ? new Response('rate=4.3', {status:${status},headers:{'content-type':'text/javascript'}})
+        ? new Response('rate=${rate}', {status:${status},headers:{'content-type':'text/javascript'}})
         : new Response('${tag(js)}', {headers:{'content-type':'text/html'}});
       await import('./scripts/check-rate-drift.mjs');
     `], {cwd:root, env:{...process.env,PRICE_INDEX_DATASET:dataset},encoding:'utf8'});
     assert.equal(result.status, expected, result.stderr);
     assert.equal(fs.existsSync(dataset), expected===0);
-    assert.equal(Boolean(JSON.parse(result.stdout).recorded), expected===0);
+    const {live, recorded} = JSON.parse(result.stdout);
+    assert.equal(Boolean(recorded), expected===0);
+    assert.equal(live.verified, status === 200);
+    assert.equal(live.chunks, 1);
+    assert.deepEqual([live.loaded, live.failed], status === 200 ? [1, 0] : [0, 1]);
+    assert.deepEqual(live.missing, status !== 200 ? null : rate === '4.3' ? [] : ['sample (4.30)']);
   }
 });
 

@@ -63,17 +63,20 @@ function recordEntry(dataset, liveMissing) {
 
 const repoMissing = checkText(fs.readFileSync(path.join(ROOT, MANIFEST.repoFile), 'utf8'));
 const live = await fetchLive(MANIFEST);
-const liveMissing = checkText(live.body);
+const liveMissing = live.verified ? checkText(live.body) : null;
 const dataset = loadDataset();
 const diff = datasetDiff(dataset);
 const report = {
   date: new Date().toISOString(),
   page: MANIFEST.site + MANIFEST.page,
   repoMissing: repoMissing,
-  live: { status: live.status, chunks: live.chunkCount, missing: liveMissing, error: live.error },
+  live: {
+    status: live.status, chunks: live.chunkCount, loaded: live.loaded, failed: live.failed,
+    verified: live.verified, missing: liveMissing, error: live.error,
+  },
   dataset: { path: DATASET, changed: diff.changed, latestDate: diff.latest ? diff.latest.date : null },
 };
-const broken = !MANIFEST.markers.length || !!live.error || !live.chunkCount || repoMissing.length > 0 || liveMissing.length > 0;
+const broken = !MANIFEST.markers.length || !live.verified || repoMissing.length > 0 || liveMissing.length > 0;
 if (RECORD && !broken && diff.changed.length > 0) {
   report.recorded = recordEntry(dataset, liveMissing);
 }

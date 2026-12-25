@@ -23,9 +23,14 @@ const DEADLINE = Date.now() + waitMs();
 async function attempt() {
   const signal = AbortSignal.timeout(Math.max(1, Math.min(30000, DEADLINE - Date.now())));
   const live = await fetchLive(MANIFEST, signal);
-  const result = { markers: {}, feed: false, pageStatus: live.status, chunkCount: live.chunkCount };
+  const result = {
+    markers: {}, feed: false, pageStatus: live.status, chunkCount: live.chunkCount,
+    loaded: live.loaded, failed: live.failed, bundlesVerified: live.verified,
+  };
   if (live.error) result.pageError = live.error;
-  for (const m of MANIFEST.markers) result.markers[m.label] = hasRate(live.body, m.value);
+  if (live.verified) {
+    for (const m of MANIFEST.markers) result.markers[m.label] = hasRate(live.body, m.value);
+  }
   try {
     result.feed = await checkFeed(MANIFEST, signal);
   } catch (e) {
@@ -35,7 +40,7 @@ async function attempt() {
 }
 
 function allLive(r) {
-  return !r.pageError && r.pageStatus === 200 && r.chunkCount > 0 &&
+  return r.bundlesVerified && !r.pageError && r.pageStatus === 200 && r.chunkCount > 0 &&
     MANIFEST.markers.length > 0 && Object.values(r.markers).every(Boolean) && r.feed;
 }
 

@@ -1,6 +1,7 @@
 // Shared by deploy verification and the rate watcher. Never execute remote code.
 const NEXT_CHUNK = /^\/_next\/static\/(?:immutable\/)?chunks\/.+\.js$/;
 const MAX_CHUNKS = 25;
+const BATCH_SIZE = 5;
 
 export function hasRate(text, value) {
   // Match 4.30 as 4.3, and 0.10 as .1, without accepting 14.30 or 4.31.
@@ -27,7 +28,8 @@ function chunkUrls(html, page) {
 }
 
 async function load(url, type, signal) {
-  const res = await fetch(url, { redirect: 'error', signal });
+  const timeout = AbortSignal.timeout(9000);
+  const res = await fetch(url, { redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
   if (res.status !== 200) throw Object.assign(Error('HTTP ' + res.status), { status: res.status });
   if (!type.test(res.headers.get('content-type') || '')) throw Error('Unexpected content type');
   const chunks = [];
@@ -42,24 +44,42 @@ async function load(url, type, signal) {
   return text;
 }
 
+async function loadBundle(url, signal) {
+  const js = await load(url, /^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i, signal);
+  if (/^\s*</.test(js)) throw Error('Expected JavaScript, got markup');
+  return js;
+}
+
 export async function fetchLive(manifest, signal = AbortSignal.timeout(30000)) {
   const page = new URL(manifest.page, manifest.site);
-  const result = { status: null, chunkCount: 0, body: '' };
+  const result = { status: null, chunkCount: 0, loaded: 0, failed: 0, verified: false, body: '' };
   try {
     const html = await load(page.href, /^text\/html\b/i, signal);
     result.status = 200;
     if (/<(?:title|h1)\b[^>]*>\s*(?:[45]\d\d\b|not found|access denied|server error)/i.test(html)) {
       throw Error('Unexpected error page');
     }
-    const urls = chunkUrls(html, page);
+    const urls = [...chunkUrls(html, page)];
+    result.chunkCount = urls.length;
     const bodies = [];
-    for (const url of urls) {
-      const js = await load(url, /^(?:text|application)\/(?:x-)?(?:java|ecma)script\b/i, signal);
-      if (/^\s*</.test(js)) throw Error('Expected JavaScript, got markup');
-      bodies.push(js);
-      result.chunkCount++;
+    for (let i = 0; i < urls.length; i += BATCH_SIZE) {
+      signal.throwIfAborted();
+      const batch = urls.slice(i, i + BATCH_SIZE);
+      const results = await Promise.allSettled(batch.map(url => loadBundle(url, signal)));
+      for (const item of results) {
+        if (item.status === 'fulfilled') {
+          result.loaded++;
+          bodies.push(item.value);
+        } else {
+          result.failed++;
+          result.error ??= item.reason?.message || 'Bundle unavailable';
+        }
+      }
     }
+    // A complete fetch can still reveal rate drift. Never compare a partial set.
+    if (result.failed) return result;
     result.body = bodies.join('\n');
+    result.verified = true;
   } catch (e) {
     result.status ??= e.status || null;
     result.error = e.message;
