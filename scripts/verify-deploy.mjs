@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fetchLive, hasRate, checkFeed } from './siem-live.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'rate-manifest.json'), 'utf8'));
@@ -19,49 +20,23 @@ function waitMs() {
 }
 const DEADLINE = Date.now() + waitMs();
 
-function numForms(value) {
-  const forms = new Set([value]);
-  const n = Number(value);
-  if (!Number.isNaN(n)) forms.add(String(n));
-  return [...forms];
-}
-
 async function attempt() {
-  const result = { markers: {}, feed: null };
-  let html = '';
+  const signal = AbortSignal.timeout(Math.max(1, Math.min(30000, DEADLINE - Date.now())));
+  const live = await fetchLive(MANIFEST, signal);
+  const result = { markers: {}, feed: false, pageStatus: live.status, chunkCount: live.chunkCount };
+  if (live.error) result.pageError = live.error;
+  for (const m of MANIFEST.markers) result.markers[m.label] = hasRate(live.body, m.value);
   try {
-    const res = await fetch(MANIFEST.site + MANIFEST.page);
-    result.pageStatus = res.status;
-    html = await res.text();
+    result.feed = await checkFeed(MANIFEST, signal);
   } catch (e) {
-    result.pageError = String(e);
-    return result;
-  }
-  const chunks = [...new Set([...html.matchAll(/\/_next\/static\/chunks\/[^"'\s>]+\.js/g)].map((x) => x[0]))].slice(0, 25);
-  let bodies = '';
-  for (const c of chunks) {
-    try {
-      const r = await fetch(MANIFEST.site + c);
-      bodies += await r.text();
-    } catch (e) {}
-  }
-  result.chunkCount = chunks.length;
-  for (const m of MANIFEST.markers) {
-    result.markers[m.label] = numForms(m.value).some((v) => bodies.includes(v));
-  }
-  try {
-    const f = await fetch(MANIFEST.site + (MANIFEST.feed || '/feed.xml'));
-    const text = await f.text();
-    result.feed = f.status === 200 && text.includes('<item');
-  } catch (e) {
-    result.feed = false;
     result.feedError = String(e);
   }
   return result;
 }
 
 function allLive(r) {
-  return Object.values(r.markers).every(Boolean) && r.feed === true;
+  return !r.pageError && r.pageStatus === 200 && r.chunkCount > 0 &&
+    MANIFEST.markers.length > 0 && Object.values(r.markers).every(Boolean) && r.feed;
 }
 
 let last = null;
@@ -72,7 +47,7 @@ while (Date.now() < DEADLINE) {
     console.log(JSON.stringify(last, null, 2));
     process.exit(0);
   }
-  await new Promise((r) => setTimeout(r, 15000));
+  await new Promise((r) => setTimeout(r, Math.min(15000, Math.max(0, DEADLINE - Date.now()))));
 }
 console.log('DEPLOY NOT VERIFIED within wait window');
 console.log(JSON.stringify(last, null, 2));
