@@ -1,8 +1,4 @@
-import fs from 'fs';
-import path from 'path';
-import matter from 'gray-matter';
-
-const articlesDirectory = path.join(process.cwd(), 'src/content');
+import { publicArticleSources } from './article-sources.mjs';
 
 export interface Article {
   slug: string;
@@ -31,19 +27,8 @@ function deriveCategory(data: Record<string, unknown>): string {
   return tags[0];
 }
 
-function parseArticle(slug: string, fileContents: string): Article {
-  const matterResult = matter(fileContents);
-  const data = matterResult.data as Record<string, unknown>;
-
-  // Support both pubDate and publishDate
-  const publishDate =
-    (data.publishDate as string) ||
-    (data.pubDate instanceof Date
-      ? (data.pubDate as Date).toISOString().split('T')[0]
-      : typeof data.pubDate === 'string'
-      ? (data.pubDate as string)
-      : '');
-
+function toArticle(source: ReturnType<typeof publicArticleSources>[number]): Article {
+  const { slug, data, publishDate, content } = source;
   return {
     slug,
     title: (data.title as string) || '',
@@ -53,28 +38,12 @@ function parseArticle(slug: string, fileContents: string): Article {
     category: deriveCategory(data),
     tags: Array.isArray(data.tags) ? (data.tags as string[]) : [],
     author: (data.author as string) || 'Cesar',
-    content: matterResult.content,
+    content,
   };
 }
 
 export function getAllArticles(): Article[] {
-  let fileNames: string[];
-  try {
-    fileNames = fs.readdirSync(articlesDirectory);
-  } catch {
-    return [];
-  }
-
-  const allArticlesData = fileNames
-    .filter((fileName) => fileName.endsWith('.md') || fileName.endsWith('.mdx'))
-    .map((fileName) => {
-      const slug = fileName.replace(/\.mdx?$/, '');
-      const fullPath = path.join(articlesDirectory, fileName);
-      const fileContents = fs.readFileSync(fullPath, 'utf8');
-      return parseArticle(slug, fileContents);
-    })
-    .filter((a) => a.title); // skip files without a title
-
+  const allArticlesData = publicArticleSources().map(toArticle);
   return allArticlesData.sort((a, b) => {
     const da = a.publishDate ? new Date(a.publishDate).getTime() : 0;
     const db = b.publishDate ? new Date(b.publishDate).getTime() : 0;
@@ -83,21 +52,9 @@ export function getAllArticles(): Article[] {
 }
 
 export function getArticle(slug: string): Article | null {
-  let fileNames: string[];
-  try {
-    fileNames = fs.readdirSync(articlesDirectory);
-  } catch {
-    return null;
-  }
-
-  for (const file of fileNames) {
-    if (file.replace(/\.mdx?$/, '') === slug) {
-      const fullPath = path.join(articlesDirectory, file);
-      const fileContents = fs.readFileSync(fullPath, 'utf8');
-      return parseArticle(slug, fileContents);
-    }
-  }
-  return null;
+  if (!slug) return null;
+  const source = publicArticleSources(slug)[0];
+  return source ? toArticle(source) : null;
 }
 
 export function getAdjacentArticles(slug: string): { prev: Article | null; next: Article | null } {

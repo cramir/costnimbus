@@ -138,7 +138,6 @@ export default function ServerlessCostCalculator() {
     const cpuMsPerRequest = Math.min(durationMs, 50); // Workers limited to 50ms CPU (approximation)
     const cpuMsTotal = requests * Math.max(0, cpuMsPerRequest - 10); // above 10ms free
     const cfCpuCost = cpuMsTotal / 1_000_000 * CF_WORKERS.cpuMsPricePer1M;
-    const cfReqCost = cfBillableReq > 0 ? CF_WORKERS.paidPlanCost + (cfBillableReq / 1_000_000 * CF_WORKERS.requestPricePer1M_above) : CF_WORKERS.paidPlanCost;
     const cfTotal = cfPlanCost + Math.max(0, cfBillableReq / 1_000_000 - 10) * CF_WORKERS.requestPricePer1M_above + cfCpuCost;
 
     // ── Vercel Functions ──
@@ -522,7 +521,6 @@ export default function ServerlessCostCalculator() {
               <div className="space-y-4">
                 {results.providers.map((provider, i) => {
                   const pct = maxCost > 0 ? (provider.total / maxCost) * 100 : 100;
-                  const savings = i > 0 ? ((provider.total - results.winner.total) / results.winner.total * 100) : 0;
                   return (
                     <div key={provider.name}>
                       <div className="flex items-center justify-between mb-1.5">
@@ -654,7 +652,7 @@ export default function ServerlessCostCalculator() {
             {[
               { href: '/calculators/cloud-compare', icon: '⚖️', title: 'Cloud Provider Comparison', desc: 'AWS vs Azure vs GCP for compute, storage & egress' },
               { href: '/calculators/managed-db', icon: '🗃️', title: 'Managed Database Calculator', desc: 'RDS vs Aurora vs PlanetScale vs Neon' },
-              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Save 80–91% with VPC endpoints' },
+              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Compare NAT and VPC endpoint charges' },
             ].map(r => (
               <Link key={r.href} href={r.href}
                 className="group rounded-xl p-4 flex items-start gap-3 transition-all hover:-translate-y-0.5 calc-panel">

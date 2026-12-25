@@ -14,11 +14,11 @@ const calculators = [
   {
     href: '/calculators/nat-gateway',
     title: 'NAT Gateway Cost Calculator',
-    description: 'See how much you can save by replacing NAT Gateway with VPC endpoints for S3, DynamoDB, and other AWS services. Engineers routinely cut 80–91% off their NAT bills.',
+    description: 'Estimate monthly costs for S3, DynamoDB and other VPC endpoints. Include the hours and traffic that still use NAT.',
     icon: '🔀',
     badge: 'Popular',
     badgeColor: 'var(--accent-cyan)',
-    savings: 'Up to 91% savings',
+    savings: 'Compare monthly costs',
     tags: ['AWS', 'Networking', 'VPC'],
   },
   {

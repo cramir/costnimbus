@@ -1,13 +1,12 @@
 import fs from 'fs';
 import path from 'path';
-import matter from 'gray-matter';
+import { publicArticleSources } from '../src/lib/article-sources.mjs';
 
 const SITE_URL = 'https://costnimbus.com';
-const contentDir = path.join(process.cwd(), 'src/content');
 
 // ── Calculator registry (matches home-content.tsx) ──
 const CALCULATORS = [
-  { slug: 'nat-gateway', title: 'NAT Gateway Calculator', description: 'Compare VPC endpoint costs vs NAT Gateway — most teams save 80-91%.' },
+  { slug: 'nat-gateway', title: 'NAT Gateway Calculator', description: 'Compare VPC endpoint costs with the NAT gateway-hours and data charges that remain.' },
   { slug: 'storage', title: 'S3 vs R2 vs Backblaze Storage Calculator', description: 'Compare object storage costs across providers with egress pricing analysis.' },
   { slug: 'managed-db', title: 'Managed Database TCO Calculator', description: 'RDS vs Aurora vs PlanetScale vs Neon — real cost for your instance and I/O mix.' },
   { slug: 'cloud-compare', title: 'AWS vs Azure vs GCP Calculator', description: 'Compare compute, storage, and egress across all three major clouds.' },
@@ -21,33 +20,15 @@ const CALCULATORS = [
 
 // ── Read all articles once ──
 function getAllArticles() {
-  let fileNames;
-  try {
-    fileNames = fs.readdirSync(contentDir);
-  } catch {
-    return [];
-  }
-
-  return fileNames
-    .filter((f) => f.endsWith('.md') || f.endsWith('.mdx'))
-    .map((f) => {
-      const slug = f.replace(/\.mdx?$/, '');
-      const raw = fs.readFileSync(path.join(contentDir, f), 'utf8');
-      const { data, content } = matter(raw);
-      const publishDate = data.publishDate || (data.pubDate instanceof Date
-        ? data.pubDate.toISOString().split('T')[0]
-        : typeof data.pubDate === 'string'
-        ? data.pubDate
-        : '');
-      return {
-        slug,
-        title: data.title || '',
-        description: data.description || '',
-        publishDate,
-        category: data.category || '',
-        content,
-      };
-    })
+  return publicArticleSources()
+    .map(({ slug, data, publishDate, content }) => ({
+      slug,
+      title: data.title,
+      description: data.description || '',
+      publishDate,
+      category: data.category || '',
+      content,
+    }))
     .sort((a, b) => new Date(b.publishDate).getTime() - new Date(a.publishDate).getTime());
 }
 
