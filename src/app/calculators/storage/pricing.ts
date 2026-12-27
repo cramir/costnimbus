@@ -31,7 +31,12 @@ export function r2StandardCost(rate: R2Rate, storageGB: number, gets: number, pu
 }
 
 export function backblazeB2Cost(storageGB: number, egressGB: number) {
-  return breakdown(Math.max(0, storageGB - 10) * BACKBLAZE_B2_STORAGE_RATE, Math.max(0, egressGB - 3 * storageGB) * 0.01, 0, 0);
+  const storageMicros = Math.max(0, storageGB - 10) * Math.round(BACKBLAZE_B2_STORAGE_RATE * 1_000_000);
+  const egressMicros = Math.max(0, egressGB - 3 * storageGB) * 10_000;
+  return {
+    ...breakdown(fromMicros(storageMicros), fromMicros(egressMicros), 0, 0),
+    total: fromMicros(storageMicros + egressMicros),
+  };
 }
 
 // Inputs are decimal GB; AWS quotes its rates per binary GB (GiB).
