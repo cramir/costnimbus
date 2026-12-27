@@ -150,9 +150,11 @@ export function estimateVolume(vol: VolumeType, sizeGiB: number, targetIops: num
     effectiveIops = Math.min(Math.max(3 * sizeGiB, 100), 16000);
     // Do not count burst throughput or burst IOPS as sustained capacity.
     effectiveThroughput = sizeGiB >= 334 ? 250 : 128;
-    match = sizeGiB >= 1 && sizeGiB <= 16384 &&
-      effectiveIops >= targetIops && effectiveThroughput >= targetMiBs ? 'eligible' : 'does-not-meet';
-    reason = match === 'eligible' ? 'Meets requested volume specifications without burst credits.'
+    priceable = sizeGiB >= 1 && sizeGiB <= 16384;
+    match = priceable && effectiveIops >= targetIops && effectiveThroughput >= targetMiBs
+      ? 'eligible' : 'does-not-meet';
+    reason = !priceable ? 'The modeled gp2 size range is 1 to 16,384 GiB.'
+      : match === 'eligible' ? 'Meets requested volume specifications without burst credits.'
       : 'Baseline performance does not meet the requested targets (burst performance is excluded).';
   } else {
     effectiveIops = vol.iopsAdjustable ? Math.max(vol.iopsIncluded, Math.min(targetIops, vol.iopsMax)) : vol.iopsIncluded;
