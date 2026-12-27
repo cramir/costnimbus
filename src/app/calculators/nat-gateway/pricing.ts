@@ -16,7 +16,9 @@ type Scenario = {
 
 export function estimateNatCosts(scenario: Scenario) {
   const { dataGB, azCount, hoursMonth, s3Traffic, dynTraffic, otherEndpointTraffic } = scenario;
-  const remainingPct = 100 - s3Traffic - dynTraffic - otherEndpointTraffic;
+  // Two additions can leave roundoff at 100% when shares are fractional.
+  const remainder = 100 - (s3Traffic + dynTraffic + otherEndpointTraffic);
+  const remainingPct = Math.abs(remainder) <= 2 * Number.EPSILON * 100 ? 0 : remainder;
   const azHours = azCount * hoursMonth;
   const currentHourCost = NAT_PRICE_PER_HOUR * azHours;
   const currentDataCost = NAT_PRICE_PER_GB * dataGB;
