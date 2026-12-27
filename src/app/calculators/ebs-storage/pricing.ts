@@ -176,9 +176,15 @@ export function estimateEbsCosts(sizeGiB: number, targetIops: number, targetMiBs
   const cheapest = costs.find(row => row.match === 'eligible');
   const gp3 = costs.find(row => row.key === 'gp3')!;
   const gp2 = costs.find(row => row.key === 'gp2')!;
-  const savings = gp3.match === 'eligible' && gp2.match === 'eligible' &&
-    gp3.total !== null && gp2.total !== null && gp2.total > 0
-    ? (gp2.total - gp3.total) / gp2.total * 100 : 0;
+  let savings = 0;
+  if (gp3.match === 'eligible' && gp2.match === 'eligible' &&
+      gp3.total !== null && gp2.total !== null && gp2.total > 0) {
+    const difference = gp2.total - gp3.total;
+    // Suppress floating-point noise without rounding real partial-hour differences to cents.
+    if (Math.abs(difference) > 4 * Number.EPSILON * Math.max(gp2.total, gp3.total)) {
+      savings = difference / gp2.total * 100;
+    }
+  }
   return { costs, cheapest, gp3VsGp2Savings: savings,
     gp3VsGp2AnnualSavings: savings > 0 ? (gp2.total! - gp3.total!) * 12 : 0 };
 }
