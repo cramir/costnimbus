@@ -4,79 +4,12 @@ import { useState, useMemo } from 'react';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
 
-// ─── Pricing Data — us-east-1 / eastus / us-east1, Q1 2026 ───────────────
+import { INSTANCE_TYPES, RATES, DB_RATES, tierCost, dbCost, cents, rankMonthly } from './pricing';
 
-interface InstanceType {
-  id: string;
-  label: string;
-  aws: { name: string; hr: number };
-  azure: { name: string; hr: number };
-  gcp: { name: string; hr: number };
-}
-
-const INSTANCE_TYPES: InstanceType[] = [
-  {
-    id: 'micro',
-    label: '1 vCPU / 1 GB — Micro',
-    aws:   { name: 't3.micro',        hr: 0.0104 },
-    azure: { name: 'B1s',             hr: 0.0104 },
-    gcp:   { name: 'e2-micro',        hr: 0.0084 },
-  },
-  {
-    id: 'small',
-    label: '2 vCPU / 4 GB — Small',
-    aws:   { name: 't3.medium',       hr: 0.0416 },
-    azure: { name: 'B2s',             hr: 0.0416 },
-    gcp:   { name: 'e2-small',        hr: 0.0168 },
-  },
-  {
-    id: 'standard-2',
-    label: '2 vCPU / 8 GB — Standard',
-    aws:   { name: 'm5.large',        hr: 0.0960 },
-    azure: { name: 'D2s v5',          hr: 0.0960 },
-    gcp:   { name: 'n2-standard-2',   hr: 0.0971 },
-  },
-  {
-    id: 'standard-4',
-    label: '4 vCPU / 16 GB — Standard',
-    aws:   { name: 'm5.xlarge',       hr: 0.1920 },
-    azure: { name: 'D4s v5',          hr: 0.1920 },
-    gcp:   { name: 'n2-standard-4',   hr: 0.1942 },
-  },
-  {
-    id: 'standard-8',
-    label: '8 vCPU / 32 GB — Standard',
-    aws:   { name: 'm5.2xlarge',      hr: 0.3840 },
-    azure: { name: 'D8s v5',          hr: 0.3840 },
-    gcp:   { name: 'n2-standard-8',   hr: 0.3884 },
-  },
-  {
-    id: 'compute-4',
-    label: '4 vCPU / 8 GB — Compute Optimized',
-    aws:   { name: 'c5.xlarge',       hr: 0.1700 },
-    azure: { name: 'F4s v2',          hr: 0.1690 },
-    gcp:   { name: 'c2-standard-4',   hr: 0.2088 },
-  },
-  {
-    id: 'memory-4',
-    label: '4 vCPU / 32 GB — Memory Optimized',
-    aws:   { name: 'r5.xlarge',       hr: 0.2520 },
-    azure: { name: 'E4s v5',          hr: 0.2520 },
-    gcp:   { name: 'n2-highmem-4',    hr: 0.2725 },
-  },
+const FAQ = [
+  ['Which cloud provider costs least?', 'Compare the selected list prices and benchmark each VM. CPU sharing, memory, discounts and redundancy can change the result.'],
+  ['How does egress pricing work?', 'Each rate applies only to the usage in that tier. The model assumes the full monthly allowance is available and traffic goes to North America.'],
 ];
-
-const STORAGE_RATES = {
-  aws:   { perGB: 0.0230, egressPerGB: 0.0900, freeTierGB: 100 },
-  azure: { perGB: 0.0180, egressPerGB: 0.0870, freeTierGB: 5   },
-  gcp:   { perGB: 0.0200, egressPerGB: 0.1200, freeTierGB: 1   },
-};
-
-const DB_RATES = {
-  aws:   { computeHr: 0.190, storageGBMo: 0.115, service: 'RDS db.m5.large'         },
-  azure: { computeHr: 0.107, storageGBMo: 0.115, service: 'MySQL Flex 2 vCPU'       },
-  gcp:   { computeHr: 0.124, storageGBMo: 0.170, service: 'Cloud SQL db-standard-2' },
-};
 
 const CLOUDS = [
   { id: 'aws'   as const, label: 'AWS',   color: '#FF9900', bg: 'rgba(255,153,0,0.1)',    border: 'rgba(255,153,0,0.3)'   },
@@ -110,21 +43,21 @@ export default function CloudCompareCalculator() {
     };
 
     const storage: Record<CloudId, number> = {
-      aws:   STORAGE_RATES.aws.perGB   * storageGB,
-      azure: STORAGE_RATES.azure.perGB * storageGB,
-      gcp:   STORAGE_RATES.gcp.perGB   * storageGB,
+      aws: tierCost(storageGB, RATES.aws.storage),
+      azure: tierCost(storageGB, RATES.azure.storage),
+      gcp: tierCost(storageGB, RATES.gcp.storage),
     };
 
     const egress: Record<CloudId, number> = {
-      aws:   Math.max(0, egressGB - STORAGE_RATES.aws.freeTierGB)   * STORAGE_RATES.aws.egressPerGB,
-      azure: Math.max(0, egressGB - STORAGE_RATES.azure.freeTierGB) * STORAGE_RATES.azure.egressPerGB,
-      gcp:   Math.max(0, egressGB - STORAGE_RATES.gcp.freeTierGB)   * STORAGE_RATES.gcp.egressPerGB,
+      aws: tierCost(egressGB, RATES.aws.egress),
+      azure: tierCost(egressGB, RATES.azure.egress),
+      gcp: tierCost(egressGB, RATES.gcp.egress),
     };
 
     const database: Record<CloudId, number> = {
-      aws:   DB_RATES.aws.computeHr   * dbInstances * dbHrs + DB_RATES.aws.storageGBMo   * dbStorageGB * dbInstances,
-      azure: DB_RATES.azure.computeHr * dbInstances * dbHrs + DB_RATES.azure.storageGBMo * dbStorageGB * dbInstances,
-      gcp:   DB_RATES.gcp.computeHr   * dbInstances * dbHrs + DB_RATES.gcp.storageGBMo   * dbStorageGB * dbInstances,
+      aws: dbCost('aws', dbInstances, dbHrs, dbStorageGB),
+      azure: dbCost('azure', dbInstances, dbHrs, dbStorageGB),
+      gcp: dbCost('gcp', dbInstances, dbHrs, dbStorageGB),
     };
 
     const total: Record<CloudId, number> = {
@@ -136,14 +69,14 @@ export default function CloudCompareCalculator() {
     return { compute, storage, egress, database, total };
   }, [inst, instanceCount, computeHrs, storageGB, egressGB, dbInstances, dbStorageGB, dbHrs]);
 
-  const fmt  = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-  const fmtD = (n: number) => `$${n.toFixed(4)}`;
+  const fmt  = (n: number) => `$${(cents(n) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const fmtD = (n: number) => `$${n}`;
 
-  const totals    = [costs.total.aws, costs.total.azure, costs.total.gcp];
-  const maxTotal  = Math.max(...totals);
-  const minTotal  = Math.min(...totals);
-  const cheapestCloud = CLOUDS.find(c => costs.total[c.id] === minTotal)!;
-  const savings   = maxTotal - minTotal;
+  const { winners, minTotal, maxTotal, savings, annualDifference } = rankMonthly(costs.total);
+  const lowest = CLOUDS.filter(c => winners.includes(c.id));
+  const highlight = lowest.length === 1 ? lowest[0] : {
+    color: 'var(--accent-cyan)', bg: 'rgba(0,212,255,0.1)', border: 'rgba(0,212,255,0.3)',
+  };
 
   const tabs: { id: TabId; label: string; icon: string }[] = [
     { id: 'compute',  label: 'Compute',  icon: '⚙️' },
@@ -153,15 +86,15 @@ export default function CloudCompareCalculator() {
   ];
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "AWS vs Azure vs GCP Cloud Cost Calculator",
-          "description": "Compare AWS, Microsoft Azure, and Google Cloud Platform costs for your exact workload — compute, storage, databases, and egress. Find the cheapest cloud for your use case.",
-          "url": "https://costnimbus.com/calculators/cloud-compare",
+          "description": "Estimate monthly AWS, Azure and Google Cloud costs for Linux compute, object storage, managed MySQL and tiered internet transfer in US regions.",
+          "url": "https://costnimbus.com/calculators/cloud-compare/",
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
           "offers": {
@@ -181,24 +114,9 @@ export default function CloudCompareCalculator() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@type": "FAQPage",
-          "mainEntity": [
-            {
-              "@type": "Question",
-              "name": "Which cloud provider is cheapest for compute?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "It depends on instance type and commitment level. AWS typically wins on Reserved Instance discounts, Azure offers competitive pricing for Windows/.NET workloads, and GCP's sustained-use discounts apply automatically without upfront commitment."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "How much does cloud egress cost across providers?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "AWS charges $0.09/GB, Azure charges $0.087/GB, and GCP charges $0.12/GB for standard egress. All three offer free tiers (100GB-200GB/month) and reduced rates for higher volumes."
-              }
-            }
-          ]
+          "mainEntity": FAQ.map(([name, text]) => ({
+            "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text },
+          })),
         }) }}
       />
       <div className="max-w-4xl mx-auto px-6 pt-6">
@@ -220,12 +138,12 @@ export default function CloudCompareCalculator() {
           AWS vs Azure vs GCP
         </h1>
         <p className="text-lg max-w-2xl mx-auto calc-hero-subtitle">
-          Compare real monthly costs across all three major cloud providers for your actual workload.
-          Compute, object storage, managed databases, and egress — side by side, no vendor spin.
+          Estimate US monthly list prices for Linux compute, object storage, managed MySQL
+          and internet transfer. All four tabs contribute to the total.
         </p>
       </section>
 
-      <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 lg:grid-cols-[1fr_420px] gap-8 items-start">
+      <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-8 items-start">
 
         {/* ── Left: Inputs ───────────────────────────────────────────────── */}
         <div className="space-y-6">
@@ -268,10 +186,10 @@ export default function CloudCompareCalculator() {
                         style={{ color: instanceTypeIdx === i ? 'var(--accent-cyan)' : 'var(--text-primary)' }}>
                         {it.label}
                       </div>
-                      <div className="flex gap-3 text-[10px] calc-text-muted">
-                        <span style={{ color: '#FF9900' }}>AWS ${it.aws.hr.toFixed(4)}/hr</span>
-                        <span style={{ color: '#00A4EF' }}>AZ ${it.azure.hr.toFixed(4)}/hr</span>
-                        <span style={{ color: '#34A853' }}>GCP ${it.gcp.hr.toFixed(4)}/hr</span>
+                      <div className="flex flex-wrap gap-2 text-[10px] calc-text-muted">
+                        <span style={{ color: '#FF9900' }}>AWS ${it.aws.hr}/hr</span>
+                        <span style={{ color: '#00A4EF' }}>AZ ${it.azure.hr}/hr</span>
+                        <span style={{ color: '#34A853' }}>GCP ${it.gcp.hr}/hr</span>
                       </div>
                     </button>
                   ))}
@@ -282,12 +200,12 @@ export default function CloudCompareCalculator() {
                 <SliderInput
                   label="Number of Instances" unit="instances" value={instanceCount}
                   min={1} max={100} step={1} onChange={setInstanceCount}
-                  hint={`${instanceCount}x ${inst.aws.name} (AWS equiv.)`}
+                  hint={`${instanceCount}x ${inst.aws.name} on AWS · T and B families burst, E2 micro and medium use shared cores`}
                 />
                 <SliderInput
                   label="Hours per Month" unit="hrs" value={computeHrs}
                   min={1} max={744} step={1} onChange={setComputeHrs}
-                  hint={computeHrs >= 730 ? 'Full month — always-on' : `${((computeHrs / 730) * 100).toFixed(0)}% duty cycle`}
+                  hint="Use 730 for an average month or 744 for a 31-day month."
                 />
               </div>
 
@@ -310,15 +228,15 @@ export default function CloudCompareCalculator() {
           {activeTab === 'storage' && (
             <Panel accent="cyan" title="🗄️ Object Storage (S3 / Azure Blob / GCS)">
               <SliderInput
-                label="Storage Amount" unit="GB" value={storageGB}
+                label="Storage Amount" unit="GB / GiB" value={storageGB}
                 min={100} max={200000} step={100} onChange={setStorageGB}
-                hint="Standard/hot tier — us-east region pricing"
+                hint="S3 Standard · Azure Blob Hot LRS · GCS regional Standard. Enter GB for AWS and Azure, GiB for GCP."
               />
 
               <div className="mt-6 rounded-xl p-4 space-y-3"
                 style={{ background: 'rgba(0,212,255,0.04)', border: '1px solid rgba(0,212,255,0.12)' }}>
                 <div className="text-xs font-bold uppercase tracking-[0.15em] mb-2 calc-text-cyan">
-                  Storage Pricing ($/GB-month)
+                  Average USD per GB-month (GCP per GiB-month)
                 </div>
                 {CLOUDS.map(c => (
                   <div key={c.id} className="flex items-center gap-3">
@@ -326,15 +244,15 @@ export default function CloudCompareCalculator() {
                     <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
                       <div className="h-full rounded-full transition-all duration-500"
                         style={{
-                          width: `${(STORAGE_RATES[c.id].perGB / 0.025) * 100}%`,
+                          width: `${((costs.storage[c.id] / storageGB) / 0.025) * 100}%`,
                           background: c.color,
                           opacity: 0.8,
                         }} />
                     </div>
-                    <span className="text-xs font-mono w-14 text-right calc-text-secondary">
-                      ${STORAGE_RATES[c.id].perGB.toFixed(4)}
+                    <span className="text-xs font-mono w-20 text-right calc-text-secondary">
+                      ${(costs.storage[c.id] / storageGB).toFixed(4)}
                     </span>
-                    <span className="text-xs font-bold w-16 text-right calc-text-primary">
+                    <span className="text-xs font-bold w-20 text-right calc-text-primary">
                       {fmt(costs.storage[c.id])}
                     </span>
                   </div>
@@ -345,9 +263,8 @@ export default function CloudCompareCalculator() {
                 style={{ background: 'rgba(74,222,128,0.05)', border: '1px solid rgba(74,222,128,0.2)' }}>
                 <div className="text-xs font-bold mb-2 calc-text-green">💡 Pro Tip</div>
                 <p className="text-xs leading-relaxed calc-text-secondary">
-                  Azure Blob LRS is the cheapest at $0.018/GB, saving ~22% vs AWS S3. But don't forget
-                  egress — Azure charges significantly more than AWS for data transfer out.
-                  Run the Egress tab to see the full picture.
+                  AWS and Azure apply a lower marginal rate above 51,200 GB. Redundancy differs by product.
+                  Add internet traffic in Egress. Request fees are excluded.
                 </p>
               </div>
             </Panel>
@@ -357,34 +274,34 @@ export default function CloudCompareCalculator() {
           {activeTab === 'database' && (
             <Panel accent="purple" title="🔌 Managed Relational Database">
               <p className="text-sm mb-6 calc-text-muted">
-                Comparing equivalent configurations: <strong className="calc-text-secondary">AWS RDS db.m5.large</strong> ·{' '}
-                <strong className="calc-text-secondary">Azure MySQL Flex 2 vCPU GP</strong> ·{' '}
-                <strong className="calc-text-secondary">GCP Cloud SQL db-standard-2</strong>
+                Single-zone MySQL, two virtual CPUs and 8 GiB per instance. AWS uses RDS db.m5.large with gp2,
+                Azure uses MySQL Flexible Server General Purpose Dadsv5 and Google uses Cloud SQL Enterprise
+                with 8 GiB of memory and SSD. Storage is provisioned for the full month.
               </p>
 
               <div className="space-y-6">
                 <SliderInput
                   label="Database Instances" unit="instances" value={dbInstances}
                   min={1} max={20} step={1} onChange={setDbInstances}
-                  hint="Use 2× for primary + replica (HA) setups"
+                  hint="Count separate single-zone instances. Price high availability separately."
                   accentColor="var(--accent-purple)"
                 />
                 <SliderInput
-                  label="Storage per Instance" unit="GB" value={dbStorageGB}
-                  min={20} max={10000} step={20} onChange={setDbStorageGB}
-                  hint="Provisioned SSD storage"
+                  label="Storage per Instance" unit="GB / GiB" value={dbStorageGB}
+                  min={20} max={10000} step={1} onChange={setDbStorageGB}
+                  hint="Provisioned storage in GB (GCP in GiB)"
                   accentColor="var(--accent-purple)"
                 />
                 <SliderInput
                   label="Hours per Month" unit="hrs" value={dbHrs}
                   min={1} max={744} step={1} onChange={setDbHrs}
-                  hint={dbHrs >= 730 ? 'Always-on production' : `${((dbHrs / 730) * 100).toFixed(0)}% uptime`}
+                  hint="Use 730 for an average month or 744 for a 31-day month."
                   accentColor="var(--accent-purple)"
                 />
               </div>
 
-              <div className="mt-6 rounded-xl overflow-hidden" style={{ border: '1px solid var(--border-subtle)' }}>
-                <div className="grid grid-cols-5 text-[10px] font-bold uppercase tracking-[0.1em] px-4 py-3"
+              <div className="mt-6 rounded-xl overflow-x-auto" style={{ border: '1px solid var(--border-subtle)' }}>
+                <div className="grid min-w-[480px] grid-cols-5 text-[10px] font-bold uppercase tracking-[0.1em] px-4 py-3"
                   style={{ background: 'rgba(255,255,255,0.03)', color: 'var(--text-muted)' }}>
                   <span className="col-span-1">Provider</span>
                   <span className="col-span-2">Service</span>
@@ -395,7 +312,7 @@ export default function CloudCompareCalculator() {
                   const computePart  = DB_RATES[c.id].computeHr * dbInstances * dbHrs;
                   const storagePart  = DB_RATES[c.id].storageGBMo * dbStorageGB * dbInstances;
                   return (
-                    <div key={c.id} className="grid grid-cols-5 text-xs px-4 py-3 items-center calc-border-top">
+                    <div key={c.id} className="grid min-w-[480px] grid-cols-5 text-xs px-4 py-3 items-center calc-border-top">
                       <span className="font-bold" style={{ color: c.color }}>{c.label}</span>
                       <span className="col-span-2 text-[11px] calc-text-muted">
                         {DB_RATES[c.id].service}
@@ -414,21 +331,21 @@ export default function CloudCompareCalculator() {
             <Panel accent="purple" title="🌐 Data Transfer Out (Egress to Internet)">
               <div className="rounded-xl p-4 mb-6"
                 style={{ background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)' }}>
-                <div className="text-xs font-bold mb-1 calc-text-red">⚠️ The Silent Bill Killer</div>
+                <div className="text-xs font-bold mb-1 calc-text-red">Internet transfer to North America</div>
                 <p className="text-xs leading-relaxed calc-text-secondary">
-                  Egress is where cloud providers make up for cheap storage. AWS charges $0.09/GB,
-                  GCP $0.12/GB. A startup streaming 10TB/month pays $900–$1,200 just to move data out.
+                  AWS internet transfer, Azure Microsoft Premium Global Network and Google Premium Tier.
+                  AWS and Azure include 100 GB. Google includes 1 GiB. Other account traffic can use these allowances.
                 </p>
               </div>
 
               <SliderInput
-                label="Monthly Outbound Transfer" unit="GB" value={egressGB}
-                min={0} max={100000} step={100} onChange={setEgressGB}
-                hint="Data transferred from cloud to the public internet"
+                label="Monthly Outbound Transfer" unit="GB / GiB" value={egressGB}
+                min={0} max={100000} step={1} onChange={setEgressGB}
+                hint="GB for AWS and Azure, GiB for Google. Azure counts 1,000 GB per TB."
                 accentColor="var(--accent-purple)"
               />
 
-              <div className="mt-6 grid grid-cols-3 gap-3">
+              <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-3">
                 {CLOUDS.map(c => (
                   <div key={c.id} className="rounded-xl p-4 text-center"
                     style={{ background: c.bg, border: `1px solid ${c.border}` }}>
@@ -437,7 +354,10 @@ export default function CloudCompareCalculator() {
                       {fmt(costs.egress[c.id])}
                     </div>
                     <div className="text-[10px] calc-text-muted">
-                      ${STORAGE_RATES[c.id].egressPerGB}/GB · {STORAGE_RATES[c.id].freeTierGB}GB free
+                      USD per {c.id === 'gcp' ? 'GiB' : 'GB'}
+                      {RATES[c.id].egress.filter(([start]) => start <= 100000).map(([start, price]) => (
+                        <div key={start}>After {start.toLocaleString('en-US')} · ${price}</div>
+                      ))}
                     </div>
                   </div>
                 ))}
@@ -445,11 +365,9 @@ export default function CloudCompareCalculator() {
 
               <div className="mt-4 rounded-xl p-4"
                 style={{ background: 'rgba(74,222,128,0.05)', border: '1px solid rgba(74,222,128,0.2)' }}>
-                <div className="text-xs font-bold mb-2 calc-text-green">💡 Escape Egress Entirely</div>
+                <div className="text-xs font-bold mb-2 calc-text-green">Compare storage options</div>
                 <p className="text-xs leading-relaxed calc-text-secondary">
-                  Cloudflare R2 and Backblaze B2 both charge <strong className="calc-text-primary">$0 for egress</strong>.
-                  If your workload is egress-heavy, migrating object storage to R2 alone can eliminate
-                  thousands in monthly bills. See our{' '}
+                  Check storage, request and transfer charges together. See the{' '}
                   <a href="/calculators/storage" className="underline calc-text-cyan">
                     Storage Calculator
                   </a>{' '}
@@ -460,7 +378,7 @@ export default function CloudCompareCalculator() {
           )}
 
           {/* ── Insight Cards ────────────────────────────────────────────── */}
-          <InsightCards cheapest={cheapestCloud} />
+          <InsightCards />
         </div>
 
         {/* ── Right: Results (sticky) ────────────────────────────────────── */}
@@ -469,26 +387,26 @@ export default function CloudCompareCalculator() {
           {/* Winner Banner */}
           <div className="rounded-2xl p-8 text-center relative overflow-hidden"
             style={{
-              background: `linear-gradient(135deg, ${cheapestCloud.bg} 0%, rgba(168,85,247,0.08) 100%)`,
-              border: `1px solid ${cheapestCloud.border}`,
+              background: `linear-gradient(135deg, ${highlight.bg} 0%, rgba(168,85,247,0.08) 100%)`,
+              border: `1px solid ${highlight.border}`,
             }}>
             <div className="absolute -top-12 -right-12 w-28 h-28 rounded-full opacity-20 blur-3xl"
-              style={{ background: cheapestCloud.color }} />
+              style={{ background: highlight.color }} />
             <div className="text-xs font-bold uppercase tracking-[0.2em] mb-2 calc-text-muted">
-              Cheapest for Your Workload
+              Lowest modeled monthly cost{lowest.length > 1 && ' · Tie'}
             </div>
-            <div className="text-5xl font-extrabold mb-1"
-              style={{ fontFamily: 'var(--font-space-grotesk)', color: cheapestCloud.color }}>
-              {cheapestCloud.label}
+            <div className="text-3xl sm:text-4xl font-extrabold mb-1"
+              style={{ fontFamily: 'var(--font-space-grotesk)', color: highlight.color }}>
+              {lowest.map(c => c.label).join(' · ')}
             </div>
             <div className="text-2xl font-bold mb-1 calc-text-primary">
               {fmt(minTotal)}<span className="text-sm font-normal ml-1 calc-text-muted">/mo</span>
             </div>
             <div className="text-sm calc-text-green">
-              saves {fmt(savings)}/mo vs most expensive
+              {fmt(savings)}/mo below highest estimate
             </div>
             <div className="text-xs mt-2 calc-text-muted">
-              {fmt(savings * 12)}/year potential savings
+              {fmt(annualDifference)} annual difference at constant usage
             </div>
           </div>
 
@@ -499,9 +417,9 @@ export default function CloudCompareCalculator() {
             </div>
             <div className="space-y-4">
               {CLOUDS.map(c => {
-                const total = costs.total[c.id];
+                const total = cents(costs.total[c.id]) / 100;
                 const pct   = maxTotal > 0 ? (total / maxTotal) * 100 : 0;
-                const isMin = total === minTotal;
+                const isMin = winners.includes(c.id);
                 return (
                   <div key={c.id}>
                     <div className="flex items-center justify-between mb-1.5">
@@ -510,7 +428,7 @@ export default function CloudCompareCalculator() {
                         {isMin && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full font-bold"
                             style={{ background: 'rgba(74,222,128,0.12)', color: '#4ade80', border: '1px solid rgba(74,222,128,0.3)' }}>
-                            CHEAPEST
+                            {lowest.length > 1 ? 'TIED LOWEST' : 'LOWEST'}
                           </span>
                         )}
                       </div>
@@ -546,7 +464,7 @@ export default function CloudCompareCalculator() {
                   <div className="space-y-1.5">
                     {CLOUDS.map(c => {
                       const val = catCosts[c.id];
-                      const barPct = maxCat > 0 ? (val / maxCat) * 80 + 20 : 20;
+                      const barPct = maxCat > 0 ? (val / maxCat) * 100 : 0;
                       return (
                         <div key={c.id} className="flex items-center gap-2">
                           <span className="text-[11px] font-semibold w-10" style={{ color: c.color }}>{c.label}</span>
@@ -554,7 +472,7 @@ export default function CloudCompareCalculator() {
                             <div className="h-full rounded-full transition-all duration-500"
                               style={{ width: `${barPct}%`, background: c.color, opacity: 0.7 }} />
                           </div>
-                          <span className="text-[11px] font-mono w-14 text-right calc-text-secondary">
+                          <span className="text-[11px] font-mono w-20 text-right calc-text-secondary">
                             {fmt(val)}
                           </span>
                         </div>
@@ -569,12 +487,12 @@ export default function CloudCompareCalculator() {
               <div className="text-[11px] font-bold uppercase tracking-[0.15em] mb-3 calc-text-muted">
                 📅 Annual Projection
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-3">
                 {CLOUDS.map(c => (
                   <div key={c.id} className="rounded-xl p-3 text-center"
                     style={{ background: c.bg, border: `1px solid ${c.border}` }}>
                     <div className="text-[10px] font-bold mb-1" style={{ color: c.color }}>{c.label}</div>
-                    <div className="text-sm font-extrabold calc-text-primary">
+                    <div className="text-sm font-extrabold break-words calc-text-primary">
                       {fmt(costs.total[c.id] * 12)}
                     </div>
                     <div className="text-[10px] calc-text-muted">/year</div>
@@ -595,27 +513,34 @@ export default function CloudCompareCalculator() {
           <div className="text-xs font-bold uppercase tracking-[0.2em] mb-4 calc-text-muted">
             Pricing Methodology &amp; Notes
           </div>
-          <div className="grid md:grid-cols-2 gap-4 text-xs leading-relaxed calc-text-secondary">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 text-xs leading-relaxed calc-text-secondary">
             <div>
               <strong className="calc-text-primary">Region:</strong> us-east-1 (AWS) · East US (Azure) · us-east1 (GCP).
-              Prices vary by region; EU/APAC typically 10–20% higher.
+              USD list prices checked January 1, 2027.
             </div>
             <div>
-              <strong className="calc-text-primary">Pricing type:</strong> On-demand / pay-as-you-go.
-              Reserved instances / committed-use discounts can reduce compute 40–70%.
+              Linux on-demand rates exclude discounts, free trial credits, taxes, boot disks, backups, HA and I/O.
+              VM shapes and redundancy differ. Benchmark before choosing a provider.
             </div>
             <div>
-              <strong className="calc-text-primary">Database:</strong> Equivalent-tier managed MySQL/PostgreSQL instances.
-              Enterprise features (HA, backups) may add cost.
+              Each input uses the same number of billing units for each provider, GB on AWS and Azure and GiB on Google.
+              These units can represent different byte counts.
             </div>
             <div>
-              <strong className="calc-text-primary">Last updated:</strong> Q1 2026. Cloud pricing changes frequently —
-              verify current rates at each provider&rsquo;s pricing calculator.
+              Check current transfer rates at <a className="underline" href="https://aws.amazon.com/ec2/pricing/on-demand/">AWS</a>,{' '}
+              <a className="underline" href="https://azure.microsoft.com/en-us/pricing/details/bandwidth/">Azure</a> and{' '}
+              <a className="underline" href="https://cloud.google.com/vpc/network-pricing">Google Cloud</a>.
             </div>
+            {FAQ.map(([question, answer]) => (
+              <details key={question}>
+                <summary className="cursor-pointer font-bold">{question}</summary>
+                <p className="mt-2">{answer}</p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -648,7 +573,7 @@ function SliderInput({
         <label className="text-sm font-semibold calc-text-primary">{label}</label>
         <span className="text-sm font-bold font-mono px-3 py-1 rounded-lg"
           style={{ background: 'rgba(0,212,255,0.08)', color: accentColor, border: '1px solid rgba(0,212,255,0.15)' }}>
-          {value.toLocaleString()} {unit}
+          {value.toLocaleString('en-US')} {unit}
         </span>
       </div>
       <input type="range" min={min} max={max} step={step} value={value}
@@ -672,14 +597,14 @@ function CompareTable({ rows, headers }: {
   const cols = headers.length;
   const gridStyle = { gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` };
   return (
-    <div className="mt-6 rounded-xl overflow-hidden" style={{ border: '1px solid var(--border-subtle)' }}>
+    <div className="mt-6 rounded-xl overflow-x-auto" style={{ border: '1px solid var(--border-subtle)' }}>
       <div className="grid text-[10px] font-bold uppercase tracking-[0.1em] px-4 py-3"
-        style={{ ...gridStyle, background: 'rgba(255,255,255,0.03)', color: 'var(--text-muted)' }}>
+        style={{ minWidth: 500, ...gridStyle, background: 'rgba(255,255,255,0.03)', color: 'var(--text-muted)' }}>
         {headers.map(h => <span key={h}>{h}</span>)}
       </div>
       {rows.map(r => (
         <div key={r.label} className="grid text-xs px-4 py-3 items-center"
-          style={{ ...gridStyle, borderTop: '1px solid var(--border-subtle)' }}>
+          style={{ minWidth: 500, ...gridStyle, borderTop: '1px solid var(--border-subtle)' }}>
           <span className="font-bold" style={{ color: r.color }}>{r.label}</span>
           {r.cols.map((col, i) => (
             <span key={i} className={i === r.cols.length - 1 ? 'font-mono font-bold' : 'font-mono'}
@@ -693,22 +618,22 @@ function CompareTable({ rows, headers }: {
   );
 }
 
-function InsightCards({ cheapest }: { cheapest: (typeof CLOUDS)[number] }) {
+function InsightCards() {
   const tips = [
     {
       icon: '💡',
-      title: 'Reserved Instances Cut Compute 40–70%',
-      body: 'All three providers offer 1- or 3-year reserved/committed-use pricing. On AWS, a 3-year no-upfront reserved m5.large drops from $0.096/hr to ~$0.029/hr — a 70% reduction. The calculator shows on-demand rates; lock in for production.',
+      title: 'Check utilization',
+      body: 'A commitment can help with steady usage. Compare the full term with your actual running hours.',
     },
     {
       icon: '🌍',
-      title: 'Egress is the Hidden Multiplier',
-      body: 'Cloud pricing sheets focus on compute and storage, but egress is where bills balloon. AWS\'s 100 GB free tier helps smaller workloads; at scale (10TB+), all three providers charge $900–$1,200/month just to send data to users. CDNs (Cloudflare, Fastly) can route around this.',
+      title: 'Check the destination',
+      body: 'Internet transfers to other continents can use different rates. Account for the mix of destinations in your traffic.',
     },
     {
       icon: '🔄',
-      title: 'Multi-Cloud Adds Ops Overhead',
-      body: 'The cheapest provider on paper may not be cheapest when you factor in migration cost, retraining, and multi-cloud tooling. A 10% cost difference rarely justifies switching; a 30%+ sustained difference starts to make sense.',
+      title: 'Budget for migration',
+      body: 'Compare the monthly difference with one-time migration expenses and ongoing support costs.',
     },
   ];
 

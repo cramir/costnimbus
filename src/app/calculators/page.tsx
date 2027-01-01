@@ -1,3 +1,4 @@
+import calculators from '@/lib/calculators.json';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import NewsletterCard from '@/components/newsletter-card';
@@ -10,112 +11,9 @@ export const metadata: Metadata = {
   },
 };
 
-const calculators = [
-  {
-    href: '/calculators/nat-gateway',
-    title: 'NAT Gateway Cost Calculator',
-    description: 'Estimate monthly costs for S3, DynamoDB and other VPC endpoints. Include the hours and traffic that still use NAT.',
-    icon: '🔀',
-    badge: 'Popular',
-    badgeColor: 'var(--accent-cyan)',
-    savings: 'Compare monthly costs',
-    tags: ['AWS', 'Networking', 'VPC'],
-  },
-  {
-    href: '/calculators/storage',
-    title: 'S3 vs R2 vs Backblaze B2',
-    description: 'Compare real monthly costs for your storage workload across AWS S3, Cloudflare R2, and Backblaze B2. R2\'s zero-egress model saves most teams 60–80% vs S3.',
-    icon: '🗄️',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Up to 80% savings',
-    tags: ['Storage', 'Egress', 'S3', 'R2'],
-  },
-  {
-    href: '/calculators/siem',
-    title: 'SIEM Total Cost Calculator',
-    description: 'True TCO comparison across Splunk, Microsoft Sentinel, Elastic SIEM, and Wazuh — including hidden costs: compute, storage, and engineering time.',
-    icon: '🛡️',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Quantify the switch',
-    tags: ['SIEM', 'Security', 'Splunk', 'Wazuh'],
-  },
-  {
-    href: '/calculators/cloud-compare',
-    title: 'Cloud Provider Comparison',
-    description: 'AWS vs Azure vs GCP for compute, storage, managed databases, and egress — side by side. Enter your workload, see exactly which provider wins for your numbers.',
-    icon: '⚖️',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Find the cheapest cloud',
-    tags: ['AWS', 'Azure', 'GCP', 'Multi-cloud'],
-  },
-  {
-    href: '/calculators/managed-db',
-    title: 'Managed Database Calculator',
-    description: 'Real monthly TCO: RDS vs Aurora vs Aurora Serverless vs PlanetScale vs Neon. See which managed database is actually cheapest for your compute, storage, and I/O mix.',
-    icon: '🗃️',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Find the cheapest DB',
-    tags: ['RDS', 'Aurora', 'PlanetScale', 'Neon', 'Database'],
-  },
-  {
-    href: '/calculators/serverless',
-    title: 'Serverless Cost Calculator',
-    description: 'Lambda vs Azure Functions vs GCP Cloud Functions vs Cloudflare Workers vs Vercel. Enter your invocations, duration, and memory — see the real monthly cost per platform.',
-    icon: '⚡',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Find the cheapest FaaS',
-    tags: ['Lambda', 'Serverless', 'Azure Functions', 'GCP', 'Cloudflare'],
-  },
-  {
-    href: '/calculators/ec2-pricing',
-    title: 'EC2 Pricing Calculator',
-    description: 'On-Demand vs Reserved Instances (1yr/3yr No/Partial/All Upfront) vs Spot — side by side for any instance type and usage pattern. See your exact annual savings.',
-    icon: '💰',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Up to 60% savings',
-    tags: ['EC2', 'Reserved Instances', 'Spot', 'AWS Compute'],
-  },
-  {
-    href: '/calculators/ebs-storage',
-    title: 'EBS Volume Cost Calculator',
-    description: 'Compare gp3, gp2, io2, io1, st1, sc1 — with full IOPS and throughput breakdowns. See exactly why gp3 beats gp2 and when to use io2 Block Express.',
-    icon: '💾',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'gp3 saves ~20% vs gp2',
-    tags: ['EBS', 'AWS', 'Block Storage', 'IOPS'],
-  },
-  {
-    href: '/calculators/cdn',
-    title: 'CDN Cost Calculator',
-    description: 'CloudFront vs Cloudflare vs Fastly vs BunnyCDN — real monthly costs for your bandwidth and request volume. BunnyCDN is often 85%+ cheaper than CloudFront.',
-    icon: '🌐',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Up to 85% savings',
-    tags: ['CDN', 'CloudFront', 'Cloudflare', 'Egress'],
-  },
-  {
-    href: '/calculators/finops-maturity',
-    title: 'FinOps Maturity Assessment',
-    description: '15 questions across 5 dimensions — Visibility, Optimization, Planning, Governance, and Culture. Get your maturity score and a personalized action plan.',
-    icon: '📋',
-    badge: 'New',
-    badgeColor: '#4ade80',
-    savings: 'Find your gaps',
-    tags: ['FinOps', 'Maturity', 'Assessment', 'Governance'],
-  },
-];
-
 export default function CalculatorsPage() {
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -159,8 +57,7 @@ export default function CalculatorsPage() {
           Cloud Cost Calculators
         </h1>
         <p className="text-lg max-w-2xl mx-auto calc-hero-subtitle">
-          Real numbers. No vendor BS. Built by engineers who&apos;ve actually cut these bills.
-          Enter your numbers and see exactly where your money goes — and how to keep more of it.
+          Enter your usage to compare monthly estimates. Check the region, service tier and billing assumptions before choosing a plan.
         </p>
       </section>
 
@@ -181,7 +78,7 @@ export default function CalculatorsPage() {
           description="We ship new tools every week. Subscribe to get early access."
         />
       </section>
-    </main>
+    </div>
   );
 }
 

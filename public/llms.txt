@@ -47,16 +47,16 @@ The site focuses on AWS, Azure, and GCP cost optimization with real ROI numbers 
 
 ## Calculators
 
-- [NAT Gateway Calculator](https://costnimbus.com/calculators/nat-gateway): Compare VPC endpoint costs with the NAT gateway-hours and data charges that remain.
-- [S3 vs R2 vs Backblaze Storage Calculator](https://costnimbus.com/calculators/storage): Compare object storage costs across providers with egress pricing analysis.
-- [Managed Database TCO Calculator](https://costnimbus.com/calculators/managed-db): RDS vs Aurora vs PlanetScale vs Neon — real cost for your instance and I/O mix.
-- [AWS vs Azure vs GCP Calculator](https://costnimbus.com/calculators/cloud-compare): Compare compute, storage, and egress across all three major clouds.
-- [Serverless Calculator](https://costnimbus.com/calculators/serverless): Lambda vs Azure Functions vs GCP vs Cloudflare Workers cost comparison.
-- [EC2 Pricing Calculator](https://costnimbus.com/calculators/ec2-pricing): On-Demand vs Reserved Instances vs Spot pricing across 20+ instance types.
-- [EBS Volume Cost Calculator](https://costnimbus.com/calculators/ebs-storage): gp3 vs gp2 vs io2 with IOPS and throughput breakdowns.
-- [CDN Cost Calculator](https://costnimbus.com/calculators/cdn): CloudFront vs Cloudflare vs Fastly vs BunnyCDN bandwidth cost comparison.
-- [FinOps Maturity Assessment](https://costnimbus.com/calculators/finops-maturity): 15-question assessment to score your cloud financial management maturity.
-- [SIEM Cost Calculator](https://costnimbus.com/calculators/siem): Compare SIEM platform costs based on your log ingestion volume.
+- [NAT Gateway Cost Calculator](https://costnimbus.com/calculators/nat-gateway): Estimate monthly costs for S3, DynamoDB and other VPC endpoints. Include the hours and traffic that still use NAT.
+- [S3 vs R2 vs Backblaze B2](https://costnimbus.com/calculators/storage): Compare S3, Cloudflare R2 and Backblaze B2 storage, requests and data transfer for your workload.
+- [SIEM Total Cost Calculator](https://costnimbus.com/calculators/siem): Estimate the cost of Splunk Cloud with ES Essentials, Sentinel, Elastic and Wazuh, including platform care.
+- [Cloud Provider Comparison](https://costnimbus.com/calculators/cloud-compare): Compare compute, storage, managed MySQL and data transfer across AWS, Azure and Google Cloud.
+- [Managed Database Calculator](https://costnimbus.com/calculators/managed-db): Estimate RDS, Aurora and Aurora Serverless costs by engine and replica count. Model Neon Scale and PlanetScale Vitess separately.
+- [Serverless Cost Calculator](https://costnimbus.com/calculators/serverless): Estimate request and compute charges for Lambda, Azure Functions, Cloud Run, Workers and Vercel.
+- [EC2 Pricing Calculator](https://costnimbus.com/calculators/ec2-pricing): Compare Linux On-Demand and Reserved Instances over the full commitment. Add your own Spot price.
+- [EBS Volume Cost Calculator](https://costnimbus.com/calculators/ebs-storage): Check gp2 and gp3 against your performance targets and compare indicative AWS, Azure and Google disk prices.
+- [CDN Cost Calculator](https://costnimbus.com/calculators/cdn): Compare bandwidth tiers, request fees and plan minimums for six CDNs, including CloudFront and Fastly.
+- [FinOps Maturity Assessment](https://costnimbus.com/calculators/finops-maturity): 15 questions across 5 dimensions — Visibility, Optimization, Planning, Governance, and Culture. Get your maturity score and a personalized action plan.
 
 ## Optional
 

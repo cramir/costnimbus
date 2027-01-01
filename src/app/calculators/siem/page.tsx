@@ -73,14 +73,15 @@ export default function SIEMCalculator() {
   const floor = elasticMode === 'essentials' || elasticMode === 'complete';
   const difference = sentinelOptions.commitment.total - sentinelOptions.payg.total;
   const splunkCost = costs.splunk.total;
+  const listedVolume = [50, 75, 100, 150].includes(gb);
   const platformNames = {
-    splunk: 'Splunk Cloud + Enterprise Security', sentinel: 'Microsoft Sentinel',
+    splunk: 'Splunk Cloud + Enterprise Security Essentials', sentinel: 'Microsoft Sentinel',
     elastic: 'Elastic Security', wazuh: 'Wazuh (Open Source)',
   };
   const results = [
     {
       id: 'splunk', color: '#65A637', tagline: '90 days of searchable storage',
-      strengths: ['SPL query language', 'Managed platform', 'Enterprise Security'],
+      strengths: ['SPL query language', 'Managed platform', 'ES Essentials'],
       hiddenCosts: ['Professional services', 'Additional retention', 'Training and certification', 'Premium support contracts'],
     },
     {
@@ -196,7 +197,8 @@ export default function SIEMCalculator() {
               <summary className="cursor-pointer calc-text-purple font-semibold">Pricing sources and scope</summary>
               <ul className="mt-3 space-y-2 text-xs leading-relaxed [&_a]:underline">
                 <li><a href="https://learn.microsoft.com/en-us/azure/sentinel/billing">Sentinel billing</a> · East US analytics logs, all volume billable. No credits or free sources.</li>
-                <li><a href="https://assets.applytosupply.digitalmarketplace.service.gov.uk/g-cloud-15/documents/92354/791780022488142-pricing-document-2026-01-27-1359.pdf">Splunk G-Cloud list (Jan 2026 PDF)</a> · Platform and ES annual rates divided by 12. Verify current terms and purchase increments.</li>
+                <li><a href="https://assets.applytosupply.digitalmarketplace.service.gov.uk/g-cloud-15/documents/92354/791780022488142-pricing-document-2026-01-27-1359.pdf">Softcat</a> and{' '}
+                  <a href="https://assets.applytosupply.digitalmarketplace.service.gov.uk/g-cloud-15/documents/584424/392860254840716-pricing-document-2026-01-30-1331.pdf">Somerford G-Cloud schedules</a> (January 2026). Annual Cloud Platform and ES Essentials rates divided by 12. Premier is priced separately. Confirm current terms with your supplier.</li>
                 <li><a href="https://www.elastic.co/subscriptions">Elastic Basic</a> · AWS us-east-1 Linux on demand, <a href="https://aws.amazon.com/ec2/pricing/on-demand/">EC2</a>, <a href="https://aws.amazon.com/ebs/pricing/">gp3</a> and <a href="https://aws.amazon.com/s3/pricing/">S3 Standard</a>. Sizing is illustrative.</li>
                 <li><a href="https://www.elastic.co/pricing/cloud-hosted">Elastic Hosted</a> · Quote for the selected workload. Use an all-in quote before internal labor. Per-host pricing uses your own contract.</li>
                 <li><a href="https://www.elastic.co/pricing/serverless-security">Elastic Security Serverless</a> · Essentials and Complete starting rates. Steady-state retention assumes one retained GB for each ingested GB. Actual bills vary by region and usage.</li>
@@ -213,13 +215,14 @@ export default function SIEMCalculator() {
             </div>
             <div className="text-right">
               <div className="text-2xl font-bold calc-text-primary">{fmt(lowest)}<span className="text-sm calc-text-secondary">/mo</span></div>
-              {days <= 90 && gb >= 50 && gb < 200 && !floor && Math.round(lowest) < Math.round(splunkCost) && <span className="text-xs calc-text-secondary">{fmt(splunkCost - lowest)} below Splunk</span>}
+              {days <= 90 && listedVolume && !floor && Math.round(lowest) < Math.round(splunkCost) && <span className="text-xs calc-text-secondary">{fmt(splunkCost - lowest)} below Splunk</span>}
             </div>
             <div className="w-full text-xs calc-text-secondary">
               {costs.elastic === null && <strong>Elastic excluded until you enter a quote. </strong>}
               {floor && <strong>Elastic uses starting rates. </strong>}
               {days > 90 && <strong>Splunk excludes storage beyond 90 days. </strong>}
               {(gb < 50 || gb >= 200) && <strong>Splunk uses an extrapolated rate. </strong>}
+              {!listedVolume && gb >= 50 && gb < 200 && <strong>Splunk uses a volume between available purchase increments. </strong>}
               Includes platform care at {fmt(CARE_RATE)}/hour.
             </div>
           </div>
@@ -267,6 +270,7 @@ export default function SIEMCalculator() {
                     {r.id === 'splunk' && <>
                       <p className="calc-text-primary">{fmt(costs.splunk.license)} license + {fmt(costs.splunk.labor)} platform care (40 hours × {fmt(CARE_RATE)}) = <strong>{fmt(splunkCost)}/month</strong></p>
                       {(gb < 50 || gb >= 200) && <p>Outside 50–199 GB/day, this estimate uses the nearest modeled rate.</p>}
+                      {!listedVolume && <p>Illustrative volume. The modeled price bands list 50, 75, 100 and 150 GB/day as purchase options. Confirm a quote for this volume.</p>}
                       {days > 90 && <p>Storage beyond 90 days is excluded.</p>}
                     </>}
                     {r.id === 'sentinel' && <>

@@ -1,0 +1,153 @@
+[
+  {
+    "href": "/calculators/nat-gateway",
+    "title": "NAT Gateway Cost Calculator",
+    "description": "Estimate monthly costs for S3, DynamoDB and other VPC endpoints. Include the hours and traffic that still use NAT.",
+    "icon": "🔀",
+    "badge": "Popular",
+    "badgeColor": "#00d4ff",
+    "savings": "Compare monthly costs",
+    "tags": [
+      "AWS",
+      "Networking",
+      "VPC"
+    ]
+  },
+  {
+    "href": "/calculators/storage",
+    "title": "S3 vs R2 vs Backblaze B2",
+    "description": "Compare S3, Cloudflare R2 and Backblaze B2 storage, requests and data transfer for your workload.",
+    "icon": "🗄️",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare storage bills",
+    "tags": [
+      "Storage",
+      "Egress",
+      "S3",
+      "R2"
+    ]
+  },
+  {
+    "href": "/calculators/siem",
+    "title": "SIEM Total Cost Calculator",
+    "description": "Estimate the cost of Splunk Cloud with ES Essentials, Sentinel, Elastic and Wazuh, including platform care.",
+    "icon": "🛡️",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare SIEM plans",
+    "tags": [
+      "SIEM",
+      "Security",
+      "Splunk",
+      "Wazuh"
+    ]
+  },
+  {
+    "href": "/calculators/cloud-compare",
+    "title": "Cloud Provider Comparison",
+    "description": "Compare compute, storage, managed MySQL and data transfer across AWS, Azure and Google Cloud.",
+    "icon": "⚖️",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare configurations",
+    "tags": [
+      "AWS",
+      "Azure",
+      "GCP",
+      "Multi-cloud"
+    ]
+  },
+  {
+    "href": "/calculators/managed-db",
+    "title": "Managed Database Calculator",
+    "description": "Estimate RDS, Aurora and Aurora Serverless costs by engine and replica count. Model Neon Scale and PlanetScale Vitess separately.",
+    "icon": "🗃️",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare database plans",
+    "tags": [
+      "RDS",
+      "Aurora",
+      "PlanetScale",
+      "Neon",
+      "Database"
+    ]
+  },
+  {
+    "href": "/calculators/serverless",
+    "title": "Serverless Cost Calculator",
+    "description": "Estimate request and compute charges for Lambda, Azure Functions, Cloud Run, Workers and Vercel.",
+    "icon": "⚡",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare runtime costs",
+    "tags": [
+      "Lambda",
+      "Serverless",
+      "Azure Functions",
+      "GCP",
+      "Cloudflare"
+    ]
+  },
+  {
+    "href": "/calculators/ec2-pricing",
+    "title": "EC2 Pricing Calculator",
+    "description": "Compare Linux On-Demand and Reserved Instances over the full commitment. Add your own Spot price.",
+    "icon": "💰",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare EC2 terms",
+    "tags": [
+      "EC2",
+      "Reserved Instances",
+      "Spot",
+      "AWS Compute"
+    ]
+  },
+  {
+    "href": "/calculators/ebs-storage",
+    "title": "EBS Volume Cost Calculator",
+    "description": "Check gp2 and gp3 against your performance targets and compare indicative AWS, Azure and Google disk prices.",
+    "icon": "💾",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare disk costs",
+    "tags": [
+      "EBS",
+      "AWS",
+      "Block Storage",
+      "IOPS"
+    ]
+  },
+  {
+    "href": "/calculators/cdn",
+    "title": "CDN Cost Calculator",
+    "description": "Compare bandwidth tiers, request fees and plan minimums for six CDNs, including CloudFront and Fastly.",
+    "icon": "🌐",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Compare delivery costs",
+    "tags": [
+      "CDN",
+      "CloudFront",
+      "Cloudflare",
+      "Egress"
+    ]
+  },
+  {
+    "href": "/calculators/finops-maturity",
+    "title": "FinOps Maturity Assessment",
+    "description": "15 questions across 5 dimensions — Visibility, Optimization, Planning, Governance, and Culture. Get your maturity score and a personalized action plan.",
+    "icon": "📋",
+    "badge": "New",
+    "badgeColor": "#4ade80",
+    "savings": "Find your gaps",
+    "tags": [
+      "FinOps",
+      "Maturity",
+      "Assessment",
+      "Governance"
+    ]
+  }
+]

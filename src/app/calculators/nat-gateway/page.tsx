@@ -27,7 +27,7 @@ export default function NatGatewayCalculator() {
   const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : fmt(n);
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -105,7 +105,7 @@ export default function NatGatewayCalculator() {
         </p>
       </section>
 
-      <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 lg:grid-cols-[1fr_420px] gap-8 items-start">
+      <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_420px] gap-8 items-start">
         {/* Left: Inputs */}
         <div className="space-y-6">
           {/* Current Setup */}
@@ -243,7 +243,7 @@ export default function NatGatewayCalculator() {
               <div className="text-xs font-bold uppercase tracking-[0.2em] mb-2 calc-text-muted">
                 {increase ? 'Estimated Monthly Increase' : 'Estimated Monthly Savings'}
               </div>
-              <div className="text-5xl font-extrabold mb-1"
+              <div className="text-4xl sm:text-5xl font-extrabold mb-1"
                 style={{
                   fontFamily: 'var(--font-space-grotesk)',
                   background: 'linear-gradient(135deg, var(--accent-cyan), var(--accent-purple))',
@@ -272,7 +272,7 @@ export default function NatGatewayCalculator() {
 
           {/* Before/After */}
           <div className="rounded-2xl overflow-hidden calc-panel">
-            <div className="grid sm:grid-cols-2 sm:divide-x" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x" style={{ borderColor: 'var(--border-subtle)' }}>
               <CostColumn
                 label="Before"
                 total={results.currentMonthly}
@@ -349,7 +349,7 @@ export default function NatGatewayCalculator() {
       <section className="max-w-4xl mx-auto px-6 mt-16">
         <InfoCards />
       </section>
-    </main>
+    </div>
   );
 }
 
@@ -391,7 +391,7 @@ function CostColumn({ label, total, rows, color, fmt }: {
   return (
     <div className="p-6">
       <div className="text-xs font-bold uppercase tracking-[0.15em] mb-4 calc-text-muted">{label}</div>
-      <div className="text-2xl font-extrabold mb-4" style={{ fontFamily: 'var(--font-space-grotesk)', color }}>
+      <div className="text-xl sm:text-2xl font-extrabold mb-4" style={{ fontFamily: 'var(--font-space-grotesk)', color }}>
         {total === null ? 'Unknown' : fmt(total)}
         <span className="text-xs font-normal ml-1 calc-text-muted">/mo</span>
       </div>
@@ -421,7 +421,7 @@ function SavingsBar({ s3Pct, dynPct, otherPct, remainPct }: { s3Pct: number; dyn
           pct > 0 ? <div key={label} style={{ width: `${pct}%`, background: color }} title={`${label}: ${pct}%`} /> : null
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
         {items.map(({ label, pct, color }) => (
           <div key={label} className="flex items-center gap-2 text-xs">
             <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: color }} />
@@ -448,7 +448,7 @@ function ArchitectureDiagram({ s3Pct, dynPct, otherPct, remainPct, natRetired }:
             <Tag label="EC2 / Lambda" color="var(--text-secondary)" />
             <Tag label="ECS Tasks" color="var(--text-secondary)" />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
             {s3Pct > 0 && <FlowArrow label="→ S3 Gateway" sub="FREE" color="#4ade80" />}
             {dynPct > 0 && <FlowArrow label="→ DynamoDB GW" sub="FREE" color="#4ade80" />}
             {otherPct > 0 && <FlowArrow label="→ Interface EP" sub="$0.01/AZ/hr + $0.01/GB" color="#a78bfa" />}

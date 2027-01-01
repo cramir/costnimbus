@@ -66,16 +66,14 @@ const cases = [
 ];
 
 test('Suppress false gp3 savings on exact cost ties', () => {
-  for (const row of cases) {
-    const actual = (() => {
-    const r = target.estimateEbsCosts(row[0], 100, row[1], 1, row[2]);
-    const pct = r.gp3VsGp2Savings;
-    const annual = r.gp3VsGp2AnnualSavings;
-    if (pct > 0 && annual > 0) return 1;
-    if (pct < 0 && annual === 0) return -1;
-    if (pct === 0 && annual === 0) return 0;
-    return null;
-  })();
-    assert.strictEqual(actual, row.at(-1), 'Regression mismatch');
+  for (const [size, throughput, hours, expected] of cases) {
+    const r = target.estimateEbsCosts(size, 100, throughput, 1, hours);
+    const gp2 = r.costs.find(v => v.key === 'gp2');
+    const gp3 = r.costs.find(v => v.key === 'gp3');
+    assert.strictEqual(Math.sign(target.savingsPercent(gp2.total, gp3.total)), expected);
+    // gp2 can reach these throughput targets only by bursting on these tiny volumes.
+    assert.strictEqual(gp2.match, 'does-not-meet');
+    assert.strictEqual(r.gp3VsGp2Savings, 0);
+    assert.strictEqual(r.gp3VsGp2AnnualSavings, 0);
   }
 });

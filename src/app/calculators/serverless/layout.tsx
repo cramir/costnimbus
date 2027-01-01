@@ -2,20 +2,20 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Serverless Cost Calculator — Lambda vs Azure Functions vs GCP vs Cloudflare Workers',
-  description: 'Free interactive calculator comparing monthly costs for AWS Lambda, Azure Functions, GCP Cloud Functions, Cloudflare Workers, and Vercel Functions. Real pricing, free tier included.',
+  description: 'Estimate AWS Lambda, Azure Functions, Cloud Run, Workers Paid and Vercel Pro costs with duration, memory, active CPU and plan allowances.',
   keywords: 'serverless cost calculator, AWS Lambda pricing, Azure Functions cost, GCP Cloud Functions, Cloudflare Workers pricing, serverless comparison',
   alternates: {
     canonical: '/calculators/serverless/',
   },
   openGraph: {
     title: 'Serverless Cost Calculator | Cost Nimbus',
-    description: 'Compare Lambda vs Azure Functions vs GCP vs Cloudflare Workers. Real monthly costs for your invocation + duration mix.',
+    description: 'Estimate AWS Lambda, Azure Functions, Cloud Run, Workers Paid and Vercel Pro costs with duration, memory, active CPU and plan allowances.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Serverless Cost Calculator | Cost Nimbus',
-    description: 'Lambda vs Azure Functions vs GCP vs Cloudflare Workers — real monthly cost comparison.',
+    description: 'Estimate AWS Lambda, Azure Functions, Cloud Run, Workers Paid and Vercel Pro costs with duration, memory, active CPU and plan allowances.',
   },
 };
 

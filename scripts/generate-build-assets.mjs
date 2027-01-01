@@ -4,19 +4,7 @@ import { publicArticleSources } from '../src/lib/article-sources.mjs';
 
 const SITE_URL = 'https://costnimbus.com';
 
-// ── Calculator registry (matches home-content.tsx) ──
-const CALCULATORS = [
-  { slug: 'nat-gateway', title: 'NAT Gateway Calculator', description: 'Compare VPC endpoint costs with the NAT gateway-hours and data charges that remain.' },
-  { slug: 'storage', title: 'S3 vs R2 vs Backblaze Storage Calculator', description: 'Compare object storage costs across providers with egress pricing analysis.' },
-  { slug: 'managed-db', title: 'Managed Database TCO Calculator', description: 'RDS vs Aurora vs PlanetScale vs Neon — real cost for your instance and I/O mix.' },
-  { slug: 'cloud-compare', title: 'AWS vs Azure vs GCP Calculator', description: 'Compare compute, storage, and egress across all three major clouds.' },
-  { slug: 'serverless', title: 'Serverless Calculator', description: 'Lambda vs Azure Functions vs GCP vs Cloudflare Workers cost comparison.' },
-  { slug: 'ec2-pricing', title: 'EC2 Pricing Calculator', description: 'On-Demand vs Reserved Instances vs Spot pricing across 20+ instance types.' },
-  { slug: 'ebs-storage', title: 'EBS Volume Cost Calculator', description: 'gp3 vs gp2 vs io2 with IOPS and throughput breakdowns.' },
-  { slug: 'cdn', title: 'CDN Cost Calculator', description: 'CloudFront vs Cloudflare vs Fastly vs BunnyCDN bandwidth cost comparison.' },
-  { slug: 'finops-maturity', title: 'FinOps Maturity Assessment', description: '15-question assessment to score your cloud financial management maturity.' },
-  { slug: 'siem', title: 'SIEM Cost Calculator', description: 'Compare SIEM platform costs based on your log ingestion volume.' },
-];
+const CALCULATORS = JSON.parse(fs.readFileSync(new URL('../src/lib/calculators.json', import.meta.url), 'utf8'));
 
 // ── Read all articles once ──
 function getAllArticles() {
@@ -104,7 +92,7 @@ function generateLlmsTxt(articles) {
 
   lines.push('', '## Calculators', '');
   for (const c of CALCULATORS) {
-    lines.push(`- [${c.title}](${SITE_URL}/calculators/${c.slug}): ${c.description}`);
+    lines.push(`- [${c.title}](${SITE_URL}${c.href}): ${c.description}`);
   }
 
   lines.push('', '## Optional', '');
@@ -136,7 +124,7 @@ function generateLlmsFullTxt(articles) {
 
   lines.push('## Calculators', '');
   for (const c of CALCULATORS) {
-    lines.push(`- [${c.title}](${SITE_URL}/calculators/${c.slug}): ${c.description}`);
+    lines.push(`- [${c.title}](${SITE_URL}${c.href}): ${c.description}`);
   }
 
   const out = path.join(process.cwd(), 'public/llms-full.txt');

@@ -7,7 +7,8 @@ import NewsletterCard from '@/components/newsletter-card';
 import { estimateEbsCosts } from './pricing';
 
 function fmt(n: number): string {
-  if (n >= 10000) return `$${Math.round(n).toLocaleString()}`;
+  if (n > 0 && n < 0.01) return '<$0.01';
+  if (n >= 10000) return `$${Math.round(n).toLocaleString('en-US')}`;
   if (n >= 1000) return `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
   return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
@@ -19,12 +20,15 @@ export default function EBSStorageCalculator() {
   const [volumes, setVolumes] = useState(1);
   const [hours, setHours] = useState(730);
 
-  const results = useMemo(() => estimateEbsCosts(sizeGB, iops, throughputMBs, volumes, hours),
-    [sizeGB, iops, throughputMBs, volumes, hours]);
+  const [transactions, setTransactions] = useState('');
+  const tx = transactions === '' ? 0 : Number(transactions);
+  const validTx = Number.isSafeInteger(tx) && tx >= 0;
+  const results = useMemo(() => estimateEbsCosts(sizeGB, iops, throughputMBs, volumes, hours, tx),
+    [sizeGB, iops, throughputMBs, volumes, hours, tx]);
   const maxCost = Math.max(0, ...results.costs.map(c => c.total ?? 0));
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -98,7 +102,7 @@ export default function EBSStorageCalculator() {
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
           {/* Left: Inputs */}
           <div className="md:col-span-1 lg:col-span-2 space-y-5">
             {/* Storage Size */}
@@ -108,13 +112,13 @@ export default function EBSStorageCalculator() {
                   Storage Size
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-cyan">
-                  {sizeGB.toLocaleString()} GiB
+                  {sizeGB.toLocaleString('en-US')} GiB
                 </span>
               </div>
-              <input type="range" min={10} max={16000} step={10} value={sizeGB} onChange={e => setSizeGB(+e.target.value)}
+              <input type="range" min={1} max={16384} step={1} value={sizeGB} onChange={e => setSizeGB(+e.target.value)}
                 className="w-full accent-cyan-400 mb-2"
                 aria-label="Storage size in GiB" />
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[100, 500, 2000, 8000].map(v => (
                   <button key={v} onClick={() => setSizeGB(v)}
                     className="py-1.5 text-xs rounded-lg font-semibold transition-all"
@@ -123,7 +127,7 @@ export default function EBSStorageCalculator() {
                       color: sizeGB === v ? 'var(--accent-cyan)' : 'var(--text-muted)',
                       border: `1px solid ${sizeGB === v ? 'rgba(0,212,255,0.3)' : 'transparent'}`,
                     }}>
-                    {v >= 1000 ? `${v.toLocaleString()} GiB` : `${v} GiB`}
+                    {v >= 1000 ? `${v.toLocaleString('en-US')} GiB` : `${v} GiB`}
                   </button>
                 ))}
               </div>
@@ -136,13 +140,13 @@ export default function EBSStorageCalculator() {
                   Target sustained IOPS per volume
                 </label>
                 <span className="text-sm font-bold font-mono calc-text-purple">
-                  {iops.toLocaleString()}
+                  {iops.toLocaleString('en-US')}
                 </span>
               </div>
-              <input type="range" min={100} max={64000} step={100} value={iops} onChange={e => setIops(+e.target.value)}
+              <input type="range" min={100} max={64000} step={1} value={iops} onChange={e => setIops(+e.target.value)}
                 className="w-full accent-purple-400 mb-2"
                 aria-label="Target sustained IOPS per volume" />
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[3000, 8000, 16000, 64000].map(v => (
                   <button key={v} onClick={() => setIops(v)}
                     className="py-1.5 text-xs rounded-lg font-semibold transition-all"
@@ -173,7 +177,7 @@ export default function EBSStorageCalculator() {
               <input type="range" min={12} max={1200} step={1} value={throughputMBs} onChange={e => setThroughputMBs(+e.target.value)}
                 className="w-full accent-cyan-400 mb-2"
                 aria-label="Target throughput in MiB/s" />
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[125, 250, 500, 1000].map(v => (
                   <button key={v} onClick={() => setThroughputMBs(v)}
                     className="py-1.5 text-xs rounded-lg font-semibold transition-all"
@@ -204,7 +208,7 @@ export default function EBSStorageCalculator() {
               <input type="range" min={1} max={100} step={1} value={volumes} onChange={e => setVolumes(+e.target.value)}
                 className="w-full accent-purple-400 mb-2"
                 aria-label="Number of volumes" />
-              <div className="grid grid-cols-4 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {[1, 5, 10, 50].map(v => (
                   <button key={v} onClick={() => setVolumes(v)}
                     className="py-1.5 text-xs rounded-lg font-semibold transition-all"
@@ -252,6 +256,19 @@ export default function EBSStorageCalculator() {
               </p>
             </div>
 
+            <div className="rounded-2xl p-5 calc-panel">
+              <label htmlFor="standard-tx" className="block text-xs font-bold uppercase tracking-widest calc-text-muted">
+                Azure Standard SSD transactions per disk-hour
+              </label>
+              <input id="standard-tx" type="number" min="0" step="1" value={transactions} placeholder="Storage only"
+                aria-invalid={!validTx} aria-describedby="standard-note" onChange={e => setTransactions(e.target.value)}
+                className="mt-3 w-full min-w-0 rounded-lg border p-2 calc-border calc-text-primary" />
+              <p id="standard-note" className="text-xs mt-2 calc-text-muted">
+                {validTx ? 'Optional. Assume steady hourly activity. Count one transaction per 256 KiB or part of each I/O. The hourly cap depends on the disk tier.'
+                  : 'Enter zero or a positive whole number.'}
+              </p>
+            </div>
+
             {/* Config summary */}
             <div className="rounded-2xl p-5 calc-highlight">
               <div className="text-xs font-bold uppercase tracking-widest mb-2 calc-text-cyan">
@@ -259,8 +276,8 @@ export default function EBSStorageCalculator() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
-                  ['Storage', `${sizeGB.toLocaleString()} GiB`],
-                  ['IOPS', iops.toLocaleString()],
+                  ['Storage', `${sizeGB.toLocaleString('en-US')} GiB`],
+                  ['IOPS', iops.toLocaleString('en-US')],
                   ['Throughput', `${throughputMBs} MiB/s`],
                   ['Volumes', `${volumes}x`],
                   ['Provisioned time', `${hours}h/mo`],
@@ -317,7 +334,7 @@ export default function EBSStorageCalculator() {
               </h3>
               <p className="text-xs mb-4 calc-text-muted">
                 The trophy marks the lowest-priced validated match (regional AWS gp2/gp3 only).
-                Other rows are illustrative, not validated alternatives. Actual performance also depends on instance limits and I/O size.
+                Other prices are illustrative. Actual performance also depends on instance limits and I/O size.
               </p>
               {!results.cheapest && <p className="text-sm mb-4 calc-text-muted">No validated match for these targets.</p>}
               <div className="space-y-3">
@@ -327,7 +344,7 @@ export default function EBSStorageCalculator() {
                   const barColor = vol.provider === 'AWS' ? '#FF9900' : vol.provider === 'Azure' ? '#0078D4' : '#4285F4';
                   return (
                     <div key={vol.key}>
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                         <div className="flex items-center gap-2">
                           {isCheapest && <span className="text-sm">🏆</span>}
                           <span className="text-sm font-semibold" style={{ color: isCheapest ? '#4ade80' : 'var(--text-primary)' }}>
@@ -347,7 +364,7 @@ export default function EBSStorageCalculator() {
                           style={{ width: `${vol.total === null ? 0 : Math.max(2, pct)}%`, background: isCheapest ? '#4ade80' : barColor + 'AA' }} />
                       </div>
                       <div className="flex justify-between mt-1 text-[10px] calc-text-muted">
-                        <span>{vol.match !== 'unverified' && vol.total !== null && `${vol.effectiveIops.toLocaleString()} IOPS · ${vol.effectiveThroughput} MiB/s`}</span>
+                        <span>{vol.match !== 'unverified' && vol.total !== null && `${vol.effectiveIops.toLocaleString('en-US')} IOPS · ${vol.effectiveThroughput} MiB/s`}</span>
                         <span>{vol.annual === null ? '' : `${fmt(vol.annual)}/yr`}</span>
                       </div>
                       <p className="text-xs mt-1 calc-text-muted">{vol.reason}</p>
@@ -428,14 +445,11 @@ export default function EBSStorageCalculator() {
                 Pricing Notes
               </div>
               <ul className="text-xs space-y-1.5 calc-text-muted">
-                <li>• Validated gp2/gp3 estimates use US East (N. Virginia) rates and GiB/MiB/s. Other rows retain approximate US-region rates; provider billing units and limits may differ.</li>
-                <li>• gp2 baseline IOPS calculated as max(100, min(3 × GiB, 16,000)) — included in base price</li>
-                <li>• io2 IOPS pricing: $0.065/IOPS up to 32K, $0.046/IOPS above 32K</li>
-                <li>• Other providers and AWS volume types have illustrative legacy rates only; performance and billing constraints are not validated here</li>
-                <li>• Snapshots excluded; AWS Standard snapshot storage is billed on stored blocks, not provisioned volume size</li>
-                <li>• gp2/gp3 rates and specifications checked December 2026; other rates remain illustrative.
-                  See <a className="underline" href="https://aws.amazon.com/ebs/pricing/">AWS pricing</a> and{' '}
-                  <a className="underline" href="https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html">volume specifications</a>.</li>
+                <li>• Prices checked January 2027. Estimates prorate a 730-hour month. Only regional AWS gp2 and gp3 enter the validated ranking.</li>
+                <li>• <a className="underline" href="https://aws.amazon.com/ebs/pricing/">AWS N. Virginia</a> · gp2 includes 3 IOPS per GiB, with a floor of 100 and a ceiling of 16,000. See <a className="underline" href="https://docs.aws.amazon.com/ebs/latest/userguide/general-purpose.html">volume specifications</a>.</li>
+                <li>• io2 costs $0.065 per IOPS through 32,000 and $0.0455 for the next 32,000 per volume. Snapshots cost extra.</li>
+                <li>• <a className="underline" href="https://azure.microsoft.com/en-us/pricing/details/managed-disks/">Azure East US LRS</a> · Premium SSD v2 includes 3,000 IOPS and 125 MB/s. Standard SSD rounds up to the next disk tier and charges $0.002 per 10,000 transactions up to its hourly cap. Assumes one mount.</li>
+                <li>• <a className="underline" href="https://cloud.google.com/compute/disks-image-pricing">Google Cloud Iowa</a> · Zonal Persistent Disk prices include I/O. Performance depends on capacity and the VM.</li>
               </ul>
             </div>
           </div>
@@ -464,6 +478,6 @@ export default function EBSStorageCalculator() {
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }

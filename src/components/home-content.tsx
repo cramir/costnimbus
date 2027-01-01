@@ -1,5 +1,6 @@
 'use client';
 
+import calculators from '@/lib/calculators.json';
 import Link from 'next/link';
 import Newsletter from './newsletter';
 import { Article } from '@/lib/articles';
@@ -44,7 +45,7 @@ export default function HomeContent({ articles }: { articles: Article[] }) {
         <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginTop: '3rem' }}>
           {[
             { value: '$600K+', label: 'Annual Savings Documented' },
-            { value: '9', label: 'Free Calculators' },
+            { value: String(calculators.length), label: 'Free Calculators' },
             { value: `${articles.length}`, label: 'In-Depth Guides' },
           ].map(stat => (
             <div key={stat.label} className="stat-card">
@@ -77,17 +78,7 @@ export default function HomeContent({ articles }: { articles: Article[] }) {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.25rem' }}>
-            {[
-              { href: '/calculators/nat-gateway', icon: '🔀', title: 'NAT Gateway Calculator', desc: 'Compare endpoint charges with the cost of keeping NAT gateways running.', badge: 'Popular', badgeColor: 'var(--accent-cyan)', saving: 'Compare monthly costs' },
-              { href: '/calculators/storage', icon: '🗄️', title: 'S3 vs R2 vs Backblaze', desc: "R2's zero-egress model saves 60–80% vs S3 for most storage workloads.", badge: 'New', badgeColor: '#4ade80', saving: 'Up to 80% off' },
-              { href: '/calculators/managed-db', icon: '🗃️', title: 'Managed Database TCO', desc: 'RDS vs Aurora vs PlanetScale vs Neon — real cost for your instance + I/O mix.', badge: 'New', badgeColor: '#4ade80', saving: 'Find the cheapest DB' },
-              { href: '/calculators/cloud-compare', icon: '⚖️', title: 'AWS vs Azure vs GCP', desc: 'Compare compute, storage, and egress across all three major clouds.', badge: 'New', badgeColor: '#4ade80', saving: 'Pick the winner' },
-              { href: '/calculators/serverless', icon: '⚡', title: 'Serverless Calculator', desc: 'Lambda vs Azure Functions vs GCP vs Cloudflare Workers — real cost for your invocations + duration.', badge: 'New', badgeColor: '#4ade80', saving: 'Find cheapest FaaS' },
-              { href: '/calculators/ec2-pricing', icon: '💰', title: 'EC2: On-Demand vs RI vs Spot', desc: 'See exact savings from Reserved Instances and Spot across 20+ instance types.', badge: 'New', badgeColor: '#4ade80', saving: 'Up to 60% off' },
-              { href: '/calculators/ebs-storage', icon: '💾', title: 'EBS Volume Cost Calculator', desc: 'gp3 vs gp2 vs io2 — with full IOPS and throughput breakdowns. Stop paying gp2 prices.', badge: 'New', badgeColor: '#4ade80', saving: 'gp3 saves ~20%' },
-              { href: '/calculators/cdn', icon: '🌐', title: 'CDN Cost Calculator', desc: 'CloudFront vs Cloudflare vs Fastly vs BunnyCDN — real costs for your bandwidth.', badge: 'New', badgeColor: '#4ade80', saving: 'Up to 85% savings' },
-              { href: '/calculators/finops-maturity', icon: '📋', title: 'FinOps Maturity Assessment', desc: '15 questions, 5 dimensions — score your cloud financial management maturity and get a personalized action plan.', badge: 'New', badgeColor: '#a855f7', saving: 'Find your gaps' },
-            ].map(c => (
+            {calculators.map(c => (
               <Link key={c.href} href={c.href} style={{ textDecoration: 'none', display: 'block' }}>
                 <div className="card" style={{ height: '100%', cursor: 'pointer' }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '1rem' }}>
@@ -106,10 +97,10 @@ export default function HomeContent({ articles }: { articles: Article[] }) {
                     {c.title}
                   </div>
                   <p className="card-desc" style={{ fontSize: '0.8rem', lineHeight: 1.6, marginBottom: '1rem' }}>
-                    {c.desc}
+                    {c.description}
                   </p>
                   <div className="calc-card-footer">
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#4ade80' }}>{c.saving}</span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#4ade80' }}>{c.savings}</span>
                     <span style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', fontWeight: 600 }}>Open →</span>
                   </div>
                 </div>

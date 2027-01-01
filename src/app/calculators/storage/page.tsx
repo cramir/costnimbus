@@ -45,7 +45,7 @@ export default function StorageCalculator() {
   const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : fmt(n);
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -115,7 +115,7 @@ export default function StorageCalculator() {
         </p>
       </section>
 
-      <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 lg:grid-cols-[380px_1fr] gap-8 items-start">
+      <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-8 items-start">
         {/* Left: Inputs */}
         <div className="space-y-6 lg:sticky lg:top-28">
           <div className="rounded-2xl p-[1px] calc-gradient-bar">
@@ -252,7 +252,7 @@ export default function StorageCalculator() {
                     </div>
 
                     {/* Pricing reference */}
-                    <div className="mt-4 pt-4 grid grid-cols-3 gap-3 text-center calc-border-top">
+                    <div className="mt-4 pt-4 grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 text-center calc-border-top">
                       <PriceTag label={r.name === 'AWS S3' ? 'Storage (first tier)' : 'Storage'} value={`$${r.storagePerGB}/${r.name === 'AWS S3' ? 'GiB' : 'GB'}`} />
                       <PriceTag label={r.name === 'AWS S3' ? 'Egress (first paid tier)' : 'Egress'} value={r.egressPerGB === 0 ? 'FREE' : `$${r.egressPerGB}/${r.name === 'AWS S3' ? 'GiB' : 'GB'}`}
                         highlight={r.egressPerGB === 0} />
@@ -309,7 +309,7 @@ export default function StorageCalculator() {
           </div>
 
           {/* When to use each */}
-          <div className="grid md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3 gap-4">
             {[
               {
                 name: 'Use S3 when…',
@@ -343,7 +343,7 @@ export default function StorageCalculator() {
           <NewsletterCTA />
         </div>
       </div>
-    </main>
+    </div>
   );
 }
 

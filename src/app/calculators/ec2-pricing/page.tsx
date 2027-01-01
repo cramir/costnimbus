@@ -5,51 +5,11 @@ import Link from 'next/link';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
 
-// ─── EC2 On-Demand Pricing Data (us-east-1, Linux, Q1 2026) ─────────────────
+import { INSTANCES, quote, type Mode } from './pricing';
 
-interface InstanceType {
-  name: string;
-  family: string;
-  vcpus: number;
-  ramGB: number;
-  onDemand: number;   // $/hour
-  spot: number;       // $/hour (avg, varies)
-  ri1yrNoUp: number;  // $/hour effective (1yr No Upfront)
-  ri1yrPartUp: number;
-  ri1yrAllUp: number;
-  ri3yrNoUp: number;
-  ri3yrAllUp: number;
-  note?: string;
-}
-
-const INSTANCES: InstanceType[] = [
-  // General Purpose - T series (burstable)
-  { name: 't3.micro',    family: 'General (T3 Burstable)', vcpus: 2,  ramGB: 1,   onDemand: 0.0104, spot: 0.0032, ri1yrNoUp: 0.0066, ri1yrPartUp: 0.0062, ri1yrAllUp: 0.0060, ri3yrNoUp: 0.0047, ri3yrAllUp: 0.0042 },
-  { name: 't3.small',    family: 'General (T3 Burstable)', vcpus: 2,  ramGB: 2,   onDemand: 0.0208, spot: 0.0063, ri1yrNoUp: 0.0132, ri1yrPartUp: 0.0124, ri1yrAllUp: 0.0120, ri3yrNoUp: 0.0093, ri3yrAllUp: 0.0083 },
-  { name: 't3.medium',   family: 'General (T3 Burstable)', vcpus: 2,  ramGB: 4,   onDemand: 0.0416, spot: 0.0126, ri1yrNoUp: 0.0263, ri1yrPartUp: 0.0248, ri1yrAllUp: 0.0240, ri3yrNoUp: 0.0186, ri3yrAllUp: 0.0167 },
-  { name: 't3.large',    family: 'General (T3 Burstable)', vcpus: 2,  ramGB: 8,   onDemand: 0.0832, spot: 0.0257, ri1yrNoUp: 0.0526, ri1yrPartUp: 0.0497, ri1yrAllUp: 0.0479, ri3yrNoUp: 0.0373, ri3yrAllUp: 0.0333 },
-  // General Purpose - M series
-  { name: 'm6i.large',   family: 'General (M6i)',           vcpus: 2,  ramGB: 8,   onDemand: 0.0960, spot: 0.0303, ri1yrNoUp: 0.0608, ri1yrPartUp: 0.0571, ri1yrAllUp: 0.0553, ri3yrNoUp: 0.0430, ri3yrAllUp: 0.0384 },
-  { name: 'm6i.xlarge',  family: 'General (M6i)',           vcpus: 4,  ramGB: 16,  onDemand: 0.1920, spot: 0.0641, ri1yrNoUp: 0.1216, ri1yrPartUp: 0.1143, ri1yrAllUp: 0.1105, ri3yrNoUp: 0.0860, ri3yrAllUp: 0.0768 },
-  { name: 'm6i.2xlarge', family: 'General (M6i)',           vcpus: 8,  ramGB: 32,  onDemand: 0.3840, spot: 0.1258, ri1yrNoUp: 0.2432, ri1yrPartUp: 0.2286, ri1yrAllUp: 0.2211, ri3yrNoUp: 0.1720, ri3yrAllUp: 0.1536 },
-  { name: 'm6i.4xlarge', family: 'General (M6i)',           vcpus: 16, ramGB: 64,  onDemand: 0.7680, spot: 0.2525, ri1yrNoUp: 0.4864, ri1yrPartUp: 0.4571, ri1yrAllUp: 0.4421, ri3yrNoUp: 0.3440, ri3yrAllUp: 0.3072 },
-  // Compute Optimized
-  { name: 'c6i.large',   family: 'Compute (C6i)',           vcpus: 2,  ramGB: 4,   onDemand: 0.0850, spot: 0.0260, ri1yrNoUp: 0.0538, ri1yrPartUp: 0.0506, ri1yrAllUp: 0.0490, ri3yrNoUp: 0.0381, ri3yrAllUp: 0.0340 },
-  { name: 'c6i.xlarge',  family: 'Compute (C6i)',           vcpus: 4,  ramGB: 8,   onDemand: 0.1700, spot: 0.0534, ri1yrNoUp: 0.1076, ri1yrPartUp: 0.1013, ri1yrAllUp: 0.0980, ri3yrNoUp: 0.0762, ri3yrAllUp: 0.0680 },
-  { name: 'c6i.2xlarge', family: 'Compute (C6i)',           vcpus: 8,  ramGB: 16,  onDemand: 0.3400, spot: 0.1060, ri1yrNoUp: 0.2153, ri1yrPartUp: 0.2025, ri1yrAllUp: 0.1960, ri3yrNoUp: 0.1524, ri3yrAllUp: 0.1360 },
-  { name: 'c6i.4xlarge', family: 'Compute (C6i)',           vcpus: 16, ramGB: 32,  onDemand: 0.6800, spot: 0.2126, ri1yrNoUp: 0.4306, ri1yrPartUp: 0.4050, ri1yrAllUp: 0.3920, ri3yrNoUp: 0.3048, ri3yrAllUp: 0.2720 },
-  // Memory Optimized
-  { name: 'r6i.large',   family: 'Memory (R6i)',            vcpus: 2,  ramGB: 16,  onDemand: 0.1260, spot: 0.0406, ri1yrNoUp: 0.0798, ri1yrPartUp: 0.0751, ri1yrAllUp: 0.0726, ri3yrNoUp: 0.0566, ri3yrAllUp: 0.0505 },
-  { name: 'r6i.xlarge',  family: 'Memory (R6i)',            vcpus: 4,  ramGB: 32,  onDemand: 0.2520, spot: 0.0813, ri1yrNoUp: 0.1596, ri1yrPartUp: 0.1502, ri1yrAllUp: 0.1452, ri3yrNoUp: 0.1133, ri3yrAllUp: 0.1010 },
-  { name: 'r6i.2xlarge', family: 'Memory (R6i)',            vcpus: 8,  ramGB: 64,  onDemand: 0.5040, spot: 0.1605, ri1yrNoUp: 0.3192, ri1yrPartUp: 0.3005, ri1yrAllUp: 0.2904, ri3yrNoUp: 0.2266, ri3yrAllUp: 0.2021 },
-  { name: 'r6i.4xlarge', family: 'Memory (R6i)',            vcpus: 16, ramGB: 128, onDemand: 1.0080, spot: 0.3246, ri1yrNoUp: 0.6384, ri1yrPartUp: 0.6010, ri1yrAllUp: 0.5808, ri3yrNoUp: 0.4531, ri3yrAllUp: 0.4042 },
-  // Storage Optimized
-  { name: 'i3.large',    family: 'Storage (I3 NVMe)',       vcpus: 2,  ramGB: 15.25, onDemand: 0.1560, spot: 0.0475, ri1yrNoUp: 0.0988, ri1yrPartUp: 0.0929, ri1yrAllUp: 0.0899, ri3yrNoUp: 0.0700, ri3yrAllUp: 0.0624 },
-  { name: 'i3.xlarge',   family: 'Storage (I3 NVMe)',       vcpus: 4,  ramGB: 30.5, onDemand: 0.3120, spot: 0.0940, ri1yrNoUp: 0.1977, ri1yrPartUp: 0.1858, ri1yrAllUp: 0.1798, ri3yrNoUp: 0.1400, ri3yrAllUp: 0.1248 },
-  // ARM / Graviton
-  { name: 'm7g.large',   family: 'General (M7g Graviton3)', vcpus: 2,  ramGB: 8,   onDemand: 0.0816, spot: 0.0260, ri1yrNoUp: 0.0517, ri1yrPartUp: 0.0486, ri1yrAllUp: 0.0470, ri3yrNoUp: 0.0366, ri3yrAllUp: 0.0326, note: 'Graviton3 — best price/perf ratio' },
-  { name: 'm7g.xlarge',  family: 'General (M7g Graviton3)', vcpus: 4,  ramGB: 16,  onDemand: 0.1632, spot: 0.0515, ri1yrNoUp: 0.1034, ri1yrPartUp: 0.0972, ri1yrAllUp: 0.0940, ri3yrNoUp: 0.0731, ri3yrAllUp: 0.0653, note: 'Graviton3 — best price/perf ratio' },
-  { name: 'c7g.xlarge',  family: 'Compute (C7g Graviton3)', vcpus: 4,  ramGB: 8,   onDemand: 0.1445, spot: 0.0445, ri1yrNoUp: 0.0915, ri1yrPartUp: 0.0861, ri1yrAllUp: 0.0832, ri3yrNoUp: 0.0648, ri3yrAllUp: 0.0578, note: 'Best for compute-heavy, up to 40% cheaper than c6i' },
+const FAQ = [
+  ['How much do Reserved Instances save vs On-Demand?', 'Compare your running hours with the full commitment. Reservations can cost more for part-time workloads.'],
+  ['When should I use Spot Instances?', 'Consider Spot for interruptible jobs. Enter your own Linux Spot price for the selected size and Availability Zone. Rates and availability can change.'],
 ];
 
 // Group by family
@@ -62,97 +22,58 @@ function fmt(n: number, dp = 2): string {
 }
 
 interface PricingMode {
-  key: string;
+  key: Mode;
   label: string;
   color: string;
-  description: string;
   bestFor: string;
 }
 
 const PRICING_MODES: PricingMode[] = [
-  { key: 'onDemand',     label: 'On-Demand',          color: '#f87171', description: 'No commitment. Pay per hour/second.', bestFor: 'Dev/test, short workloads, unpredictable traffic' },
-  { key: 'spot',         label: 'Spot',                color: '#facc15', description: 'Up to 90% discount. Can be interrupted.', bestFor: 'Batch, data processing, fault-tolerant workloads' },
-  { key: 'ri1yrNoUp',   label: '1yr Reserved (No Up)',  color: '#60a5fa', description: '~36% savings, no upfront payment.', bestFor: 'Predictable workloads, prefer cash flow' },
-  { key: 'ri1yrPartUp', label: '1yr Reserved (Part Up)', color: '#34d399', description: '~42% savings, partial upfront.', bestFor: 'Predictable workloads, balanced commitment' },
-  { key: 'ri1yrAllUp',  label: '1yr Reserved (All Up)',  color: '#4ade80', description: '~44% savings, all upfront.', bestFor: 'Maximize savings with 1yr commitment' },
-  { key: 'ri3yrNoUp',   label: '3yr Reserved (No Up)',  color: '#a78bfa', description: '~55% savings, no upfront.', bestFor: 'Long-term stable workloads' },
-  { key: 'ri3yrAllUp',  label: '3yr Reserved (All Up)', color: '#c084fc', description: '~60% savings, all upfront.', bestFor: 'Maximum savings, 3yr commitment' },
+  { key: 'onDemand',     label: 'On-Demand',          color: '#f87171', bestFor: 'Dev/test, short workloads, unpredictable traffic' },
+  { key: 'spot',         label: 'Spot',                color: '#facc15', bestFor: 'Batch, data processing, fault-tolerant workloads' },
+  { key: 'ri1yrNoUp',   label: '1yr Reserved (No Up)',  color: '#60a5fa', bestFor: 'Predictable workloads, prefer cash flow' },
+  { key: 'ri1yrPartUp', label: '1yr Reserved (Part Up)', color: '#34d399', bestFor: 'Predictable workloads, balanced commitment' },
+  { key: 'ri1yrAllUp',  label: '1yr Reserved (All Up)',  color: '#4ade80', bestFor: 'Maximize savings with 1yr commitment' },
+  { key: 'ri3yrNoUp',   label: '3yr Reserved (No Up)',  color: '#a78bfa', bestFor: 'Long-term stable workloads' },
+  { key: 'ri3yrPartUp', label: '3yr Reserved (Part Up)', color: '#e879f9', bestFor: 'Long-term usage with a smaller initial payment' },
+  { key: 'ri3yrAllUp',  label: '3yr Reserved (All Up)', color: '#c084fc', bestFor: 'Maximum savings, 3yr commitment' },
 ];
 
 export default function EC2PricingCalculator() {
   const [selectedFamily, setSelectedFamily] = useState(FAMILIES[0]);
-  const [selectedInstance, setSelectedInstance] = useState(INSTANCES[0]);
+  const [selectedInstance, setSelectedInstance] = useState<(typeof INSTANCES)[number]>(INSTANCES[0]);
   const [count, setCount] = useState(3);
   const [hoursPerMonth, setHoursPerMonth] = useState(730);
 
+  const [spotInput, setSpotInput] = useState('');
+  const spot = Number(spotInput) > 0 && Number(spotInput) <= 10000 ? Number(spotInput) : null;
+
   const results = useMemo(() => {
-    const inst = selectedInstance;
-
-    const modes = PRICING_MODES.map(mode => {
-      const rate = inst[mode.key as keyof InstanceType] as number;
-      const monthly = rate * hoursPerMonth * count;
-      const annual = monthly * 12;
-      const savings = Math.max(0, 1 - rate / inst.onDemand);
-
-      // For RI modes, compute upfront costs
-      let upfrontCost = 0;
-      let totalCostOverTerm = 0;
-      if (mode.key === 'ri1yrPartUp') {
-        // Approx: ~50% upfront, 50% hourly
-        upfrontCost = rate * 730 * 12 * 0.5 * count;
-        totalCostOverTerm = upfrontCost + rate * hoursPerMonth * 12 * 0.5 * count;
-      } else if (mode.key === 'ri1yrAllUp') {
-        upfrontCost = rate * 730 * 12 * count;
-        totalCostOverTerm = upfrontCost;
-      } else if (mode.key === 'ri3yrAllUp') {
-        upfrontCost = rate * 730 * 12 * 3 * count;
-        totalCostOverTerm = upfrontCost;
-      } else {
-        totalCostOverTerm = monthly * (mode.key.includes('3yr') ? 36 : 12);
-      }
-
-      return {
-        ...mode,
-        rate,
-        monthly,
-        annual,
-        savings,
-        upfrontCost,
-        totalCostOverTerm,
-      };
+    const modes = PRICING_MODES.flatMap(mode => {
+      const cost = quote(selectedInstance, mode.key, count, hoursPerMonth, spot);
+      return cost ? [{ ...mode, ...cost }] : [];
     });
-
-    const onDemandMonthly = modes[0].monthly;
-    const breakEven1yr = modes.find(m => m.key === 'ri1yrNoUp');
-    const breakEven3yr = modes.find(m => m.key === 'ri3yrNoUp');
-
     return {
       modes,
-      onDemandMonthly,
-      spotMonthly: modes[1].monthly,
-      ri1yrBestMonthly: modes[3].monthly,  // 1yr all upfront
-      ri3yrBestMonthly: modes[6].monthly,  // 3yr all upfront
-      maxSavings: Math.max(...modes.map(m => m.savings)),
-      annualSavingsVsOnDemand: modes.map(m => ({
-        key: m.key,
-        label: m.label,
-        saving: (onDemandMonthly - m.monthly) * 12,
-      })),
+      peakMonthly: Math.max(...modes.map(m => m.monthly)),
+      spotMonthly: modes.find(m => m.key === 'spot')?.monthly,
+      ri3yrMonthly: modes.find(m => m.key === 'ri3yrAllUp')!.monthly,
+      onDemandMonthly: modes[0].monthly,
     };
-  }, [selectedInstance, count, hoursPerMonth]);
+  }, [selectedInstance, count, hoursPerMonth, spot]);
 
   const instancesInFamily = INSTANCES.filter(i => i.family === selectedFamily);
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
+    <div className="min-h-screen pt-28 pb-20 calc-main">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@type": "WebApplication",
           "name": "EC2 Pricing Calculator",
-          "description": "Compare EC2 On-Demand, Reserved Instance (1yr/3yr), and Spot pricing side by side. See exact savings for your instance type, count, and usage hours.",
-          "url": "https://costnimbus.com/calculators/ec2-pricing",
+          "description": "Compare EC2 On-Demand, Reserved Instance and user-entered Spot rates. Estimate Linux compute costs for your instance size, count and running hours.",
+          "url": "https://costnimbus.com/calculators/ec2-pricing/",
           "applicationCategory": "FinanceApplication",
           "operatingSystem": "Web",
           "offers": {
@@ -172,24 +93,9 @@ export default function EC2PricingCalculator() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
           "@context": "https://schema.org",
           "@type": "FAQPage",
-          "mainEntity": [
-            {
-              "@type": "Question",
-              "name": "How much do Reserved Instances save vs On-Demand?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "1-year No Upfront RIs save about 30-40%, while 3-year All Upfront RIs save up to 60%. Savings Plans offer similar discounts with more flexibility across instance families."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "When should I use Spot Instances?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Spot Instances work well for fault-tolerant, stateless workloads like batch processing, CI/CD, and containerized microservices. Spot prices are typically 60-90% below On-Demand but instances can be interrupted with 2 minutes notice."
-              }
-            }
-          ]
+          "mainEntity": FAQ.map(([name, text]) => ({
+            "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text },
+          })),
         }) }}
       />
       <div className="max-w-7xl mx-auto px-6">
@@ -213,12 +119,12 @@ export default function EC2PricingCalculator() {
             On-Demand vs Reserved vs Spot
           </h1>
           <p className="text-lg max-w-2xl calc-desc">
-            See the real cost difference across all EC2 purchasing options. Reserved Instances can cut your bill by 60%+.
-            Enter your workload and find the optimal pricing strategy.
+            Compare Linux compute in US East (N. Virginia) across six Standard Reserved Instance terms.
+            Running hours affect On-Demand and Spot only. Reservations cover the full term.
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
           {/* Left: Inputs */}
           <div className="md:col-span-1 lg:col-span-2 space-y-5">
             {/* Instance Family */}
@@ -230,6 +136,7 @@ export default function EC2PricingCalculator() {
                 {FAMILIES.map(fam => (
                   <button key={fam} onClick={() => {
                     setSelectedFamily(fam);
+                    setSpotInput('');
                     const first = INSTANCES.find(i => i.family === fam);
                     if (first) setSelectedInstance(first);
                   }}
@@ -252,7 +159,7 @@ export default function EC2PricingCalculator() {
               </label>
               <div className="space-y-2">
                 {instancesInFamily.map(inst => (
-                  <button key={inst.name} onClick={() => setSelectedInstance(inst)}
+                  <button key={inst.name} onClick={() => { setSelectedInstance(inst); setSpotInput(''); }}
                     className="w-full text-left px-4 py-3 rounded-xl transition-all"
                     style={{
                       background: selectedInstance.name === inst.name ? 'rgba(0,212,255,0.08)' : 'var(--bg-tertiary)',
@@ -268,8 +175,7 @@ export default function EC2PricingCalculator() {
                       </span>
                     </div>
                     <div className="text-xs mt-1 calc-text-muted">
-                      {inst.vcpus} vCPU · {inst.ramGB}GB RAM
-                      {inst.note && <span className="ml-2 calc-text-green">✓ {inst.note}</span>}
+                      {inst.vcpus} vCPU · {inst.ramGB} GiB RAM
                     </div>
                   </button>
                 ))}
@@ -314,7 +220,7 @@ export default function EC2PricingCalculator() {
                   {hoursPerMonth}h
                 </span>
               </div>
-              <input type="range" min={1} max={730} step={1} value={hoursPerMonth} onChange={e => setHoursPerMonth(+e.target.value)}
+              <input type="range" min={0} max={730} step={1} value={hoursPerMonth} onChange={e => setHoursPerMonth(+e.target.value)}
                 className="w-full accent-purple-400 mb-2"
                 aria-label="Hours per month" />
               <div className="grid grid-cols-3 gap-1.5">
@@ -326,13 +232,26 @@ export default function EC2PricingCalculator() {
                       color: hoursPerMonth === v ? 'var(--accent-purple)' : 'var(--text-muted)',
                       border: `1px solid ${hoursPerMonth === v ? 'rgba(168,85,247,0.3)' : 'transparent'}`,
                     }}>
-                    {v === 160 ? '20% (dev)' : v === 480 ? '66% (partial)' : '100% (full)'}
+                    {v === 160 ? '22% (dev)' : v === 480 ? '66% (partial)' : '100% (full)'}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Instance summary */}
+            <div className="rounded-2xl p-5 calc-panel">
+              <label className="text-sm font-semibold calc-text-primary">
+                Optional Spot rate for {selectedInstance.name} (USD/hour)
+                <input type="number" inputMode="decimal" step="any" min={0} max={10000}
+                  className="mt-2 rounded-lg w-full p-2 calc-bar-bg" placeholder="Enter a quote"
+                  value={spotInput} onChange={e => setSpotInput(e.target.value)} />
+              </label>
+              <p className="mt-2 text-xs calc-text-muted">
+                {spotInput && spot === null && 'Enter a positive rate up to $10,000. '}
+                Look up <a className="underline" href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-spot-instances-history.html">Spot price history</a> for your Availability Zone.
+                Changing the size clears the quote.
+              </p>
+            </div>
+
             <div className="rounded-2xl p-5 calc-highlight">
               <div className="text-xs font-bold uppercase tracking-widest mb-2 calc-text-cyan">
                 Selected: {selectedInstance.name}
@@ -340,9 +259,9 @@ export default function EC2PricingCalculator() {
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {[
                   ['vCPUs', selectedInstance.vcpus],
-                  ['RAM', `${selectedInstance.ramGB}GB`],
+                  ['RAM', `${selectedInstance.ramGB} GiB`],
                   ['On-Demand', `${fmt(selectedInstance.onDemand, 4)}/hr`],
-                  ['Spot (avg)', `${fmt(selectedInstance.spot, 4)}/hr`],
+                  ['Spot quote', spot ? `$${spot}/hr` : 'Not entered'],
                 ].map(([label, val]) => (
                   <div key={String(label)}>
                     <span className="calc-text-muted">{label}: </span>
@@ -350,9 +269,6 @@ export default function EC2PricingCalculator() {
                   </div>
                 ))}
               </div>
-              {selectedInstance.note && (
-                <div className="text-xs mt-2 calc-text-green">✓ {selectedInstance.note}</div>
-              )}
             </div>
           </div>
 
@@ -365,21 +281,21 @@ export default function EC2PricingCalculator() {
                 border: '1px solid rgba(168,85,247,0.25)',
               }}>
               <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full blur-3xl opacity-20" style={{ background: 'var(--accent-purple)' }} />
-              <div className="relative grid grid-cols-3 gap-4">
+              <div className="relative grid sm:grid-cols-3 gap-4 break-words">
                 <div className="text-center">
                   <div className="text-xs font-bold uppercase tracking-widest mb-1 calc-text-muted">On-Demand</div>
                   <div className="text-2xl font-black calc-text-red">{fmt(results.onDemandMonthly)}</div>
                   <div className="text-xs calc-text-muted">per month</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-xs font-bold uppercase tracking-widest mb-1 calc-text-muted">Spot (avg)</div>
-                  <div className="text-2xl font-black" style={{ color: '#facc15' }}>{fmt(results.spotMonthly)}</div>
-                  <div className="text-xs" style={{ color: '#facc15' }}>~{Math.round((1 - selectedInstance.spot / selectedInstance.onDemand) * 100)}% off</div>
+                  <div className="text-xs font-bold uppercase tracking-widest mb-1 calc-text-muted">Spot quote</div>
+                  <div className="text-2xl font-black" style={{ color: '#facc15' }}>{results.spotMonthly !== undefined ? fmt(results.spotMonthly) : '—'}</div>
+                  <div className="text-xs" style={{ color: '#facc15' }}>{spot ? 'per month' : 'Enter a rate'}</div>
                 </div>
                 <div className="text-center">
-                  <div className="text-xs font-bold uppercase tracking-widest mb-1 calc-text-muted">3yr RI (best)</div>
-                  <div className="text-2xl font-black" style={{ color: '#c084fc' }}>{fmt(results.ri3yrBestMonthly)}</div>
-                  <div className="text-xs" style={{ color: '#c084fc' }}>~{Math.round((1 - selectedInstance.ri3yrAllUp / selectedInstance.onDemand) * 100)}% off</div>
+                  <div className="text-xs font-bold uppercase tracking-widest mb-1 calc-text-muted">3yr RI (all up)</div>
+                  <div className="text-2xl font-black" style={{ color: '#c084fc' }}>{fmt(results.ri3yrMonthly)}</div>
+                  <div className="text-xs" style={{ color: '#c084fc' }}>per month, amortized</div>
                 </div>
               </div>
             </div>
@@ -391,15 +307,15 @@ export default function EC2PricingCalculator() {
               </h3>
               <div className="space-y-3">
                 {results.modes.map((mode, i) => {
-                  const pct = (mode.monthly / results.onDemandMonthly) * 100;
+                  const pct = (mode.monthly / results.peakMonthly) * 100;
                   return (
                     <div key={mode.key}>
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-sm font-semibold calc-text-primary">{mode.label}</span>
                         <div className="flex items-center gap-3">
-                          {mode.savings > 0 && (
-                            <span className="text-xs font-bold calc-text-green">
-                              -{Math.round(mode.savings * 100)}%
+                          {i > 0 && mode.savings !== null && (
+                            <span className={mode.savings < 0 ? 'text-xs calc-text-red' : 'text-xs calc-text-green'}>
+                              {Math.abs(mode.savings * 100).toFixed(1)}% {mode.savings < 0 ? 'more' : 'less'}
                             </span>
                           )}
                           <span className="text-sm font-bold font-mono" style={{ color: mode.color }}>
@@ -409,7 +325,7 @@ export default function EC2PricingCalculator() {
                       </div>
                       <div className="h-2.5 rounded-full overflow-hidden calc-bar-bg">
                         <div className="h-full rounded-full transition-all duration-700"
-                          style={{ width: `${Math.max(2, pct)}%`, background: i === 0 ? mode.color : mode.color + 'CC' }} />
+                          style={{ width: `${pct}%`, background: i === 0 ? mode.color : mode.color + 'CC' }} />
                       </div>
                     </div>
                   );
@@ -423,10 +339,10 @@ export default function EC2PricingCalculator() {
                 Annual Savings vs On-Demand ({count}x {selectedInstance.name})
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="w-full min-w-[540px] text-xs">
                   <thead>
                     <tr className="calc-border-row">
-                      {['Pricing Mode', '/hr rate', '/mo', 'Annual', 'Saved/yr'].map(h => (
+                      {['Pricing Mode', 'Effective /hr', 'Upfront', '/mo', 'Annual', 'Saved/yr'].map(h => (
                         <th key={h} className="pb-3 text-left font-bold uppercase tracking-wider calc-text-muted">{h}</th>
                       ))}
                     </tr>
@@ -435,16 +351,18 @@ export default function EC2PricingCalculator() {
                     {results.modes.map((mode, i) => (
                       <tr key={mode.key} className="calc-border-row">
                         <td className="py-2.5 font-semibold" style={{ color: mode.color }}>{mode.label}</td>
-                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(mode.rate, 4)}</td>
+                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(mode.rate, 6)}</td>
+                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(mode.upfrontCost)}</td>
                         <td className="py-2.5 font-mono font-bold calc-text-primary">{fmt(mode.monthly)}</td>
                         <td className="py-2.5 font-mono calc-text-secondary">{fmt(mode.annual)}</td>
-                        <td className="py-2.5 font-bold" style={{ color: i === 0 ? 'var(--text-muted)' : '#4ade80' }}>
-                          {i === 0 ? '—' : `+${fmt(results.annualSavingsVsOnDemand.find(s => s.key === mode.key)!.saving)}`}
+                        <td className="py-2.5 font-bold" style={{ color: mode.annualSaving < 0 ? '#f87171' : 'var(--text-primary)' }}>
+                          {i === 0 ? '—' : `${mode.annualSaving < 0 ? '−' : '+'}${fmt(Math.abs(mode.annualSaving))}`}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                <p className="mt-3 text-xs calc-text-muted">Hourly rates are per instance. Fleet totals spread upfront fees across the full term. Negative savings mean higher costs than On-Demand.</p>
               </div>
             </div>
 
@@ -454,7 +372,7 @@ export default function EC2PricingCalculator() {
                 Which Pricing Mode Should You Use?
               </h3>
               <div className="space-y-3">
-                {results.modes.map(mode => (
+                {PRICING_MODES.map(mode => (
                   <div key={mode.key} className="flex items-start gap-3 p-3 rounded-xl calc-bar-bg">
                     <div className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0" style={{ background: mode.color }} />
                     <div>
@@ -474,10 +392,8 @@ export default function EC2PricingCalculator() {
               </h3>
               <div className="space-y-3 text-xs calc-text-secondary">
                 {[
-                  { tip: 'Switch to Graviton (arm64)', detail: 'M7g/C7g instances cost 20-40% less than equivalent Intel. Most workloads run without code changes.' },
-                  { tip: 'Mix On-Demand + Spot', detail: 'Run 70% baseline as Reserved, 30% burstable as Spot. Spot Fleet handles interruptions automatically.' },
-                  { tip: 'Use Compute Savings Plans', detail: 'More flexible than RIs — automatically applies to any EC2 instance family/size/region. Same ~40% discount.' },
-                  { tip: 'Buy RIs in the Marketplace', detail: 'AWS Reserved Instance Marketplace lets you buy 1yr RIs with <12 months remaining at a discount.' },
+                  { tip: 'Check architecture', detail: 'Verify ARM64 compatibility and benchmark before moving to Graviton.' },
+                  { tip: 'Plan for interruption', detail: 'Only move jobs to Spot when retries and delays are acceptable.' },
                   { tip: 'Right-size before committing', detail: 'Check CPU/memory utilization with CloudWatch for 2+ weeks before buying Reserved Instances. Committing to an oversized instance wastes money.' },
                 ].map(({ tip, detail }) => (
                   <div key={tip} className="flex items-start gap-2">
@@ -490,8 +406,8 @@ export default function EC2PricingCalculator() {
 
             {/* Newsletter CTA */}
             <NewsletterCard
-              headline="EC2 pricing changes. We track it."
-              description="Get alerts when Reserved Instance prices drop or Savings Plans improve."
+              headline="Plan your EC2 budget"
+              description="Get practical guides to instance sizing, commitments and cloud costs."
             />
 
             {/* Pricing notes */}
@@ -500,13 +416,11 @@ export default function EC2PricingCalculator() {
                 Pricing Notes
               </div>
               <ul className="text-xs space-y-1.5 calc-text-muted">
-                <li>• All prices: us-east-1, Linux, on-demand / standard RI pricing</li>
-                <li>• Spot prices are 30-day averages — actual prices fluctuate by AZ and time</li>
-                <li>• RI pricing shows effective hourly rate (blends upfront + hourly for partial/all upfront)</li>
-                <li>• Compute Savings Plans offer similar discounts with more flexibility than shown RIs</li>
-                <li>• Windows/RHEL instances cost significantly more — multiply by ~2–4x for licensed OS</li>
-                <li>• Data transfer, EBS volumes, and network costs not included</li>
-                <li>• Prices updated Q1 2026 — verify at aws.amazon.com/ec2/pricing</li>
+                <li>US East (N. Virginia), shared Linux, USD list prices checked January 1, 2027.</li>
+                <li>Standard reservations use 8,760 hours per year, or 730 hours per average month.</li>
+                <li>Spot assumes the entered rate throughout all running hours. Interruption costs are excluded.</li>
+                <li>Excludes EBS, data transfer, surplus CPU credits, taxes and additional software.</li>
+                <li>See AWS <a className="underline" href="https://aws.amazon.com/ec2/pricing/on-demand/">On-Demand</a> and <a className="underline" href="https://aws.amazon.com/ec2/pricing/reserved-instances/pricing/">Reserved pricing</a>.</li>
               </ul>
             </div>
           </div>
@@ -519,7 +433,7 @@ export default function EC2PricingCalculator() {
           </h2>
           <div className="grid sm:grid-cols-3 gap-4">
             {[
-              { href: '/calculators/cloud-compare', icon: '⚖️', title: 'Cloud Provider Comparison', desc: 'AWS vs Azure vs GCP across all services' },
+              { href: '/calculators/cloud-compare', icon: '⚖️', title: 'Cloud Provider Comparison', desc: 'AWS vs Azure vs GCP cost estimates' },
               { href: '/calculators/serverless', icon: '⚡', title: 'Serverless Cost Calculator', desc: 'Lambda vs Azure Functions vs GCP vs CF Workers' },
               { href: '/calculators/managed-db', icon: '🗃️', title: 'Managed Database Calculator', desc: 'RDS vs Aurora vs PlanetScale vs Neon' },
             ].map(r => (
@@ -535,6 +449,14 @@ export default function EC2PricingCalculator() {
           </div>
         </section>
       </div>
-    </main>
+      <section className="max-w-4xl mx-auto px-6 mt-6 space-y-4">
+        {FAQ.map(([question, answer]) => (
+          <details className="rounded-2xl p-5 calc-panel text-sm calc-text-secondary" key={question}>
+            <summary className="cursor-pointer font-bold">{question}</summary>
+            <p className="mt-2">{answer}</p>
+          </details>
+        ))}
+      </section>
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { getMaturityLevel, priority } from './scoring';
 import Breadcrumb from '@/components/breadcrumb';
 
 // ─── Assessment Data ──────────────────────────────────────────────────────────
@@ -352,13 +353,6 @@ const DIMENSIONS: Dimension[] = [
 
 // ─── Scoring Helpers ──────────────────────────────────────────────────────────
 
-function getMaturityLevel(score: number): { label: string; emoji: string; color: string; desc: string } {
-  if (score < 1.75) return { label: 'Crawl', emoji: '🐣', color: '#ef4444', desc: 'You\'re in the early stages of FinOps — big wins are ahead once foundational visibility is in place.' };
-  if (score < 2.5) return { label: 'Walk', emoji: '🚶', color: '#f59e0b', desc: 'You have the basics in place. Now it\'s time to systematize and scale your practices.' };
-  if (score < 3.25) return { label: 'Run', emoji: '🏃', color: '#4ade80', desc: 'Solid FinOps foundations. You\'re managing costs proactively — focus on automation and culture.' };
-  return { label: 'Fly', emoji: '🚀', color: '#00d4ff', desc: 'World-class FinOps. You\'re operating at the highest level of cloud financial management.' };
-}
-
 function getDimScore(answers: Record<string, number>, dim: Dimension): number {
   const scores = dim.questions.map(q => answers[q.id] ?? 0).filter(s => s > 0);
   if (scores.length === 0) return 0;
@@ -467,7 +461,7 @@ function RadarChart({ scores }: { scores: Array<{ label: string; icon: string; c
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem' }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ overflow: 'visible' }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ maxWidth: '100%', height: 'auto', overflow: 'visible' }}>
         {/* Grid rings */}
         {levelRadii.map((r, ri) => (
           <polygon key={ri}
@@ -525,7 +519,7 @@ function ResultsPanel({ answers }: { answers: Record<string, number> }) {
   const maturity = getMaturityLevel(overall);
   const pct = Math.round(((overall - 1) / 3) * 100);
 
-  const lowestDim = [...dimScores].sort((a, b) => a.score - b.score)[0];
+  const lowestDim = priority(dimScores);
 
   return (
     <div>
@@ -615,14 +609,14 @@ function ResultsPanel({ answers }: { answers: Record<string, number> }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem' }}>
             <span style={{ fontSize: '1.5rem' }}>{lowestDim.icon}</span>
             <div>
-              <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: 'var(--text-muted)', fontFamily: 'var(--font-jetbrains)' }}>TOP PRIORITY</div>
+              <div style={{ fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.15em', color: 'var(--text-muted)', fontFamily: 'var(--font-jetbrains)' }}>{dimScores.filter(d => d.score === lowestDim.score).length > 1 ? 'ONE PLACE TO START' : 'TOP PRIORITY'}</div>
               <h3 style={{ fontFamily: 'var(--font-space-grotesk)', fontSize: '1.1rem', fontWeight: 700, color: lowestDim.color, margin: 0 }}>
                 Improve {lowestDim.name}
               </h3>
             </div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {lowestDim.recommendations[Math.round(lowestDim.score) as 1|2|3|4]?.map((rec, i) => (
+            {lowestDim.recommendations[getMaturityLevel(lowestDim.score).tier]?.map((rec, i) => (
               <div key={i} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
                 <span style={{ flexShrink: 0, fontSize: '0.875rem', color: lowestDim.color, marginTop: '1px' }}>→</span>
                 <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>{rec}</p>
@@ -634,7 +628,7 @@ function ResultsPanel({ answers }: { answers: Record<string, number> }) {
 
       {/* All Dimension Recommendations */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-        {dimScores.filter(d => d.id !== lowestDim.id).map(d => (
+        {dimScores.filter(d => d.id !== lowestDim?.id).map(d => (
           <details key={d.id} style={{
             background: 'var(--bg-card)',
             border: '1px solid var(--border-subtle)',
@@ -659,7 +653,7 @@ function ResultsPanel({ answers }: { answers: Record<string, number> }) {
             </summary>
             <div style={{ padding: '0 1.5rem 1.5rem', borderTop: '1px solid var(--border-subtle)' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', paddingTop: '1rem' }}>
-                {d.recommendations[Math.round(d.score) as 1|2|3|4]?.map((rec, i) => (
+                {d.recommendations[getMaturityLevel(d.score).tier]?.map((rec, i) => (
                   <div key={i} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
                     <span style={{ flexShrink: 0, fontSize: '0.875rem', color: d.color, marginTop: '1px' }}>→</span>
                     <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', margin: 0, lineHeight: 1.6 }}>{rec}</p>
@@ -749,12 +743,9 @@ export default function FinOpsMaturityPage() {
     return currentDim.questions.every(q => answers[q.id] !== undefined);
   }, [currentDim, answers]);
 
-  const allAnswered = useMemo(() => {
-    return DIMENSIONS.every(d => d.questions.every(q => answers[q.id] !== undefined));
-  }, [answers]);
 
   return (
-    <main className="calc-main" style={{ minHeight: '100vh', paddingTop: '7rem', paddingBottom: '5rem' }}>
+    <div className="calc-main [overflow-wrap:anywhere]" style={{ minHeight: '100vh', paddingTop: '7rem', paddingBottom: '5rem' }}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -839,7 +830,7 @@ export default function FinOpsMaturityPage() {
               <h3 style={{ fontFamily: 'var(--font-space-grotesk)', fontSize: '0.875rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '1.25rem' }}>
                 The 4 Maturity Levels
               </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.75rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 165px), 1fr))', gap: '0.75rem' }}>
                 {[
                   { emoji: '🐣', label: 'Crawl', color: '#ef4444', desc: 'Ad-hoc, reactive, limited visibility' },
                   { emoji: '🚶', label: 'Walk', color: '#f59e0b', desc: 'Defined processes, inconsistent execution' },
@@ -927,6 +918,6 @@ export default function FinOpsMaturityPage() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

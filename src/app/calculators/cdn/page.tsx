@@ -1,610 +1,216 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
+import { AmountInput } from './amount-input';
+import { calculate, cents, DEFAULTS, PRESETS } from './pricing';
+import type { Scenario } from './pricing';
 
-// ─── CDN Provider Pricing (Q1 2026) ─────────────────────────────────────────
-
-function fmt(n: number): string {
-  if (n >= 10000) return `$${Math.round(n).toLocaleString()}`;
-  if (n >= 1000) return `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-  return `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-function fmtBW(gb: number): string {
-  if (gb >= 1_000_000) return `${(gb / 1_000_000).toFixed(gb >= 10_000_000 ? 0 : 1)} PB`;
-  if (gb >= 1_000) return `${(gb / 1_000).toFixed(gb >= 100_000 ? 0 : 1)} TB`;
-  return `${gb} GB`;
-}
-
-function fmtReqs(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(n >= 10_000_000_000 ? 0 : 1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 100_000_000 ? 0 : 1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
-  return `${n}`;
-}
-
-// Log scale helpers
-function logSliderToValue(sliderVal: number, min: number, max: number): number {
-  const logMin = Math.log10(min);
-  const logMax = Math.log10(max);
-  const logVal = logMin + (sliderVal / 1000) * (logMax - logMin);
-  return Math.round(Math.pow(10, logVal));
-}
-
-function valueToLogSlider(value: number, min: number, max: number): number {
-  const logMin = Math.log10(min);
-  const logMax = Math.log10(max);
-  const logVal = Math.log10(Math.max(value, min));
-  return Math.round(((logVal - logMin) / (logMax - logMin)) * 1000);
-}
-
-interface CDNResult {
-  name: string;
-  color: string;
-  monthly: number;
-  bandwidthCost: number;
-  requestCost: number;
-  baseCost: number;
-  annual: number;
-  bestFor: string;
-}
-
-function calcCloudFront(bandwidthGB: number, requests: number): CDNResult {
-  // Tiered egress pricing
-  let bwCost = 0;
-  let remaining = bandwidthGB;
-  const tiers = [
-    { limit: 10_000, rate: 0.085 },
-    { limit: 40_000, rate: 0.080 },
-    { limit: 150_000, rate: 0.060 },
-    { limit: Infinity, rate: 0.040 },
-  ];
-  for (const tier of tiers) {
-    const used = Math.min(remaining, tier.limit);
-    bwCost += used * tier.rate;
-    remaining -= used;
-    if (remaining <= 0) break;
-  }
-
-  // HTTPS requests: $0.01 per 10K
-  const reqCost = (requests / 10_000) * 0.01;
-
-  // Free tier: 1TB/mo + 10M req/mo (first 12 months, we'll ignore for comparison)
-  const total = bwCost + reqCost;
-
-  return {
-    name: 'CloudFront (AWS)',
-    color: '#FF9900',
-    monthly: total,
-    bandwidthCost: bwCost,
-    requestCost: reqCost,
-    baseCost: 0,
-    annual: total * 12,
-    bestFor: 'Tight AWS integration, Lambda@Edge, global PoPs',
-  };
-}
-
-function calcCloudflare(bandwidthGB: number, requests: number): CDNResult {
-  // Pro plan: $20/mo flat, zero egress, $0.50/million requests above 10M free
-  const baseCost = 20;
-  const billableRequests = Math.max(0, requests - 10_000_000);
-  const reqCost = (billableRequests / 1_000_000) * 0.50;
-  const total = baseCost + reqCost;
-
-  return {
-    name: 'Cloudflare (Pro)',
-    color: '#F6821F',
-    monthly: total,
-    bandwidthCost: 0,
-    requestCost: reqCost,
-    baseCost,
-    annual: total * 12,
-    bestFor: 'Zero egress fees — unbeatable for high-bandwidth',
-  };
-}
-
-function calcFastly(bandwidthGB: number, requests: number): CDNResult {
-  const bwCost = bandwidthGB * 0.12;
-  const reqCost = (requests / 10_000) * 0.0075;
-  const baseCost = 50;
-  const total = Math.max(baseCost, bwCost + reqCost);
-
-  return {
-    name: 'Fastly',
-    color: '#FF282D',
-    monthly: total,
-    bandwidthCost: bwCost,
-    requestCost: reqCost,
-    baseCost,
-    annual: total * 12,
-    bestFor: 'Real-time config, VCL edge logic, instant purge',
-  };
-}
-
-function calcBunnyCDN(bandwidthGB: number): CDNResult {
-  // Blended rate $0.015/GB (US/EU/Asia mix)
-  const bwCost = bandwidthGB * 0.015;
-  const baseCost = 1;
-  const total = Math.max(baseCost, bwCost);
-
-  return {
-    name: 'BunnyCDN',
-    color: '#FF8C00',
-    monthly: total,
-    bandwidthCost: bwCost,
-    requestCost: 0,
-    baseCost,
-    annual: total * 12,
-    bestFor: 'Budget champion — cheapest per-GB for small/medium sites',
-  };
-}
-
-function calcKeyCDN(bandwidthGB: number): CDNResult {
-  const bwCost = bandwidthGB * 0.04;
-  const total = bwCost;
-
-  return {
-    name: 'KeyCDN',
-    color: '#1B9CE2',
-    monthly: total,
-    bandwidthCost: bwCost,
-    requestCost: 0,
-    baseCost: 0,
-    annual: total * 12,
-    bestFor: 'Pay-as-you-go, no minimum, simple pricing',
-  };
-}
-
-function calcAzureCDN(bandwidthGB: number, requests: number): CDNResult {
-  // Tiered bandwidth
-  let bwCost = 0;
-  let remaining = bandwidthGB;
-  if (remaining > 10_000) {
-    bwCost += 10_000 * 0.087;
-    remaining -= 10_000;
-    bwCost += remaining * 0.083;
-  } else {
-    bwCost += remaining * 0.087;
-  }
-
-  const reqCost = (requests / 10_000) * 0.009;
-  const total = bwCost + reqCost;
-
-  return {
-    name: 'Azure CDN (Front Door)',
-    color: '#0078D4',
-    monthly: total,
-    bandwidthCost: bwCost,
-    requestCost: reqCost,
-    baseCost: 0,
-    annual: total * 12,
-    bestFor: 'Azure ecosystem, WAF integration, global routing',
-  };
-}
-
-// Quick-pick presets
-const PRESETS = [
-  { label: 'Startup', bwGB: 10_000, requests: 500_000_000 },
-  { label: 'Mid-size', bwGB: 100_000, requests: 5_000_000_000 },
-  { label: 'Enterprise', bwGB: 1_000_000, requests: 50_000_000_000 },
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const fmt = (value: number) => money.format(cents(value) / 100);
+const count = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+const faq = [
+  ['Is Cloudflare Pro a fixed-price alternative?', 'The Pro subscription costs $25 monthly or $20 per month billed annually. Verify traffic eligibility and any add-ons before comparing the subscription alone.'],
+  ['Does a higher cache hit ratio lower my CDN bill?', 'A higher byte hit ratio reduces the load on the origin. These estimates bill client delivery and requests. Origin costs are separate.'],
+  ['Why does Fastly need a quote?', 'The public Full Site Delivery table covers up to 20 TB and 200 million requests per region. Beyond either limit, enter a quote for this workload.'],
 ];
 
 export default function CDNCostCalculator() {
-  const [bwSlider, setBwSlider] = useState(() => valueToLogSlider(10_000, 1, 1_000_000));
-  const [reqSlider, setReqSlider] = useState(() => valueToLogSlider(1_000_000_000, 100_000, 100_000_000_000));
-  const [cacheHitRatio, setCacheHitRatio] = useState(85);
-
-  const bandwidthGB = logSliderToValue(bwSlider, 1, 1_000_000);
-  const requests = logSliderToValue(reqSlider, 100_000, 100_000_000_000);
-
-  const results = useMemo(() => {
-    const providers: CDNResult[] = [
-      calcCloudFront(bandwidthGB, requests),
-      calcCloudflare(bandwidthGB, requests),
-      calcFastly(bandwidthGB, requests),
-      calcBunnyCDN(bandwidthGB),
-      calcKeyCDN(bandwidthGB),
-      calcAzureCDN(bandwidthGB, requests),
-    ].sort((a, b) => a.monthly - b.monthly);
-
-    const cheapest = providers[0];
-    const cloudfront = providers.find(p => p.name.includes('CloudFront'))!;
-    const cloudflare = providers.find(p => p.name.includes('Cloudflare'))!;
-    const bunny = providers.find(p => p.name.includes('Bunny'))!;
-
-    // Calculate break-even: where Cloudflare becomes cheaper than CloudFront
-    // Cloudflare = $20 + max(0, requests - 10M) * 0.50/M
-    // CloudFront = tiered_bw(GB) + requests/10K * 0.01
-    // Solve for GB where CloudFront > Cloudflare (roughly)
-    let breakEvenGB = 0;
-    for (let testGB = 1; testGB <= 1_000_000; testGB *= 1.1) {
-      const cfFront = calcCloudFront(Math.round(testGB), requests);
-      const cfFlare = calcCloudflare(Math.round(testGB), requests);
-      if (cfFront.monthly > cfFlare.monthly) {
-        breakEvenGB = Math.round(testGB);
-        break;
+  const [s, set] = useState(DEFAULTS);
+  const [hit, setHit] = useState(85);
+  const { providers, winners, lowest, highest, needsQuote, base, breakEvenGB, cloudFrontTotal } = calculate(s);
+  function workload(values: Partial<Scenario>) {
+    set(previous => {
+      const next = { ...previous, ...values };
+      if (previous.gb !== next.gb || previous.requests !== next.requests || previous.region !== next.region) {
+        next.fastlyQuote = null;
+        next.proEligible = false;
       }
-    }
-
-    return { providers, cheapest, cloudfront, cloudflare, bunny, breakEvenGB };
-  }, [bandwidthGB, requests]);
-
-  const maxCost = Math.max(...results.providers.map(p => p.monthly));
-
-  function applyPreset(preset: typeof PRESETS[0]) {
-    setBwSlider(valueToLogSlider(preset.bwGB, 1, 1_000_000));
-    setReqSlider(valueToLogSlider(preset.requests, 100_000, 100_000_000_000));
+      return next;
+    });
   }
 
   return (
-    <main className="min-h-screen pt-28 pb-20 calc-main">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "WebApplication",
-          "name": "CDN Cost Calculator",
-          "description": "Compare monthly CDN costs: CloudFront, Cloudflare, Fastly, BunnyCDN, KeyCDN, Azure CDN. See when Cloudflare zero-egress saves you real money.",
-          "url": "https://costnimbus.com/calculators/cdn",
-          "applicationCategory": "FinanceApplication",
-          "operatingSystem": "Web",
-          "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-          },
-          "creator": {
-            "@type": "Organization",
-            "name": "Cost Nimbus",
-            "url": "https://costnimbus.com"
-          }
-        }) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "FAQPage",
-          "mainEntity": [
-            {
-              "@type": "Question",
-              "name": "Is Cloudflare CDN really free?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Cloudflare's free plan includes unlimited bandwidth with no metered costs. Paid plans ($20-200/month) add features like image optimization and WAF rules. For pure CDN, the free tier is genuinely usable for production."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "How much cheaper is BunnyCDN than CloudFront?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "BunnyCDN typically costs 80-85% less than CloudFront. BunnyCDN charges $0.01/GB in most regions vs CloudFront's $0.085/GB, making it one of the cheapest CDN options available."
-              }
-            }
-          ]
-        }) }}
-      />
-      <div className="max-w-7xl mx-auto px-6">
-        <Breadcrumb items={[
-          { label: 'Calculators', href: '/calculators' },
-          { label: 'CDN Cost Calculator' },
-        ]} />
-
-        {/* Header */}
-        <div className="mb-10 mt-6">
-          <span className="inline-block mb-4 text-xs font-bold uppercase tracking-[0.2em] px-4 py-1.5 rounded-full calc-badge-cyan">
-            🌐 CDN Cost Calculator
+    <div className="min-h-screen pt-28 pb-20 calc-main">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'WebApplication',
+        name: 'CDN Cost Calculator', url: 'https://costnimbus.com/calculators/cdn/',
+        description: 'Estimate monthly and annual CDN charges from regional delivery, requests, plan fees and quotes.',
+        applicationCategory: 'FinanceApplication', operatingSystem: 'Web',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        creator: { '@type': 'Organization', name: 'Cost Nimbus', url: 'https://costnimbus.com' },
+      }) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        '@context': 'https://schema.org', '@type': 'FAQPage',
+        mainEntity: faq.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })),
+      }) }} />
+      <div className="max-w-7xl mx-auto px-5 sm:px-6">
+        <Breadcrumb items={[{ label: 'Calculators', href: '/calculators' }, { label: 'CDN Cost Calculator' }]} />
+        <header className="mb-8 mt-6">
+          <span className="inline-block mb-4 text-xs font-bold uppercase tracking-widest px-4 py-1.5 rounded-full calc-badge-cyan">
+            CDN Cost Calculator
           </span>
-          <h1 className="text-4xl sm:text-5xl font-extrabold mb-4 leading-tight"
-            style={{
-              fontFamily: 'var(--font-space-grotesk)',
-              background: 'linear-gradient(135deg, var(--text-primary) 40%, var(--accent-cyan) 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-            }}>
+          <h1 className="text-3xl sm:text-5xl font-extrabold mb-4 leading-tight calc-text-primary">
             CloudFront vs Cloudflare vs BunnyCDN
           </h1>
           <p className="text-lg max-w-2xl calc-desc">
-            Compare monthly CDN costs across 6 providers. Cloudflare&apos;s zero-egress model
-            changes the math at scale — enter your bandwidth and see exactly when.
+            Compare six CDN plans for one region. See how request volume, free usage and minimum charges affect the monthly bill.
           </p>
-        </div>
+        </header>
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-5 gap-8 items-start">
-          {/* Left: Inputs */}
-          <div className="md:col-span-1 lg:col-span-2 space-y-5">
-            {/* Quick-pick presets */}
-            <div className="rounded-2xl p-5 calc-panel">
-              <label className="text-xs font-bold uppercase tracking-widest block mb-3 calc-text-muted">
-                Quick Presets
+        <div className="grid lg:grid-cols-5 gap-7 items-start">
+          <div className="lg:col-span-2 min-w-0 space-y-5">
+            <section className="rounded-2xl p-5 calc-panel space-y-5">
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <h2 className="font-bold calc-text-primary">Monthly traffic</h2>
+                <a href="#cdn-results" className="lg:hidden text-sm underline calc-text-primary">See estimates ↓</a>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {PRESETS.map(({label,gb,requests}) => (
+                  <button key={label} onClick={() => workload({gb,requests})}
+                    aria-pressed={s.gb === gb && s.requests === requests}
+                    className="py-2 px-1 rounded-xl text-xs font-semibold calc-bar-bg calc-text-primary aria-pressed:ring-2 ring-purple-500">
+                    {label}
+                    <span className="block mt-1 font-normal calc-text-secondary">
+                      {gb >= 1000 ? gb/1000 + ' TB' : gb + ' GB'} · {requests / 1e6}M
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <AmountInput label="Monthly bandwidth (GB)" value={s.gb} min={1} max={1_000_000}
+                onChange={gb => workload({gb})} />
+              <AmountInput label="HTTPS requests per month" value={s.requests} min={100_000} max={100_000_000_000}
+                onChange={requests => workload({requests})} />
+              <label className="block font-semibold text-sm calc-text-primary">
+                Delivery region
+                <select className="block w-full rounded-lg mt-2 p-2 calc-panel" value={s.region}
+                  onChange={e => workload({region:e.target.value === 'EU' ? 'EU' : 'US'})}>
+                  <option value="US">United States</option><option value="EU">Europe</option>
+                </select>
               </label>
-              <div className="grid grid-cols-3 gap-2">
-                {PRESETS.map(preset => (
-                  <button key={preset.label} onClick={() => applyPreset(preset)}
-                    className="py-2.5 px-3 rounded-xl text-xs font-semibold transition-all hover:opacity-80"
-                    style={{
-                      background: 'var(--bg-tertiary)',
-                      color: 'var(--accent-cyan)',
-                      border: '1px solid rgba(0,212,255,0.2)',
-                    }}>
-                    <div className="font-bold">{preset.label}</div>
-                    <div className="text-[10px] mt-0.5 calc-text-muted">
-                      {fmtBW(preset.bwGB)} · {fmtReqs(preset.requests)} req
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Monthly Bandwidth */}
-            <div className="rounded-2xl p-5 calc-panel">
-              <div className="flex justify-between items-center mb-3">
-                <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  Monthly Bandwidth
-                </label>
-                <span className="text-sm font-bold font-mono calc-text-cyan">
-                  {fmtBW(bandwidthGB)}
-                </span>
-              </div>
-              <input type="range" min={0} max={1000} step={1} value={bwSlider}
-                onChange={e => setBwSlider(+e.target.value)}
-                className="w-full accent-cyan-400 mb-2"
-                aria-label="Monthly bandwidth" />
-              <div className="flex justify-between text-[10px] calc-text-muted">
-                <span>1 GB</span>
-                <span>1 PB</span>
-              </div>
-            </div>
-
-            {/* HTTP Requests */}
-            <div className="rounded-2xl p-5 calc-panel">
-              <div className="flex justify-between items-center mb-3">
-                <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  HTTP Requests / Month
-                </label>
-                <span className="text-sm font-bold font-mono calc-text-purple">
-                  {fmtReqs(requests)}
-                </span>
-              </div>
-              <input type="range" min={0} max={1000} step={1} value={reqSlider}
-                onChange={e => setReqSlider(+e.target.value)}
-                className="w-full accent-purple-400 mb-2"
-                aria-label="HTTP requests per month" />
-              <div className="flex justify-between text-[10px] calc-text-muted">
-                <span>100K</span>
-                <span>100B</span>
-              </div>
-            </div>
-
-            {/* Cache Hit Ratio */}
-            <div className="rounded-2xl p-5 calc-panel">
-              <div className="flex justify-between items-center mb-3">
-                <label className="text-xs font-bold uppercase tracking-widest calc-text-muted">
-                  Cache Hit Ratio
-                </label>
-                <span className="text-sm font-bold font-mono calc-text-cyan">
-                  {cacheHitRatio}%
-                </span>
-              </div>
-              <input type="range" min={0} max={100} step={1} value={cacheHitRatio}
-                onChange={e => setCacheHitRatio(+e.target.value)}
-                className="w-full accent-cyan-400 mb-2"
-                aria-label="Cache hit ratio percentage" />
-              <div className="grid grid-cols-4 gap-1.5">
-                {[50, 75, 85, 95].map(v => (
-                  <button key={v} onClick={() => setCacheHitRatio(v)}
-                    className="py-1.5 text-xs rounded-lg font-semibold transition-all"
-                    style={{
-                      background: cacheHitRatio === v ? 'rgba(0,212,255,0.15)' : 'var(--bg-tertiary)',
-                      color: cacheHitRatio === v ? 'var(--accent-cyan)' : 'var(--text-muted)',
-                      border: `1px solid ${cacheHitRatio === v ? 'rgba(0,212,255,0.3)' : 'transparent'}`,
-                    }}>
-                    {v}%
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] mt-2 calc-text-muted">
-                Affects origin load. Higher = less origin bandwidth. Typical: 80–95%.
+              <AmountInput label="Cache hit ratio (%)" min={0} max={100} value={hit} onChange={setHit} presets={[50,75,85,95]} />
+              <p className="text-sm calc-text-secondary">
+                About <strong>{count(s.gb * (100-hit)/100)} GB</strong> fetched from the origin per month.
+                This byte hit ratio affects origin load only.
               </p>
-            </div>
+            </section>
 
-            {/* Config summary */}
-            <div className="rounded-2xl p-5 calc-highlight">
-              <div className="text-xs font-bold uppercase tracking-widest mb-2 calc-text-cyan">
-                Configuration
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {[
-                  ['Bandwidth', fmtBW(bandwidthGB)],
-                  ['Requests', fmtReqs(requests)],
-                  ['Cache Hit', `${cacheHitRatio}%`],
-                  ['Origin Load', fmtBW(Math.round(bandwidthGB * (1 - cacheHitRatio / 100)))],
-                ].map(([label, val]) => (
-                  <div key={String(label)}>
-                    <span className="calc-text-muted">{label}: </span>
-                    <span className="font-bold calc-text-primary">{val}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <section className="rounded-2xl p-5 calc-panel space-y-4 calc-text-primary text-sm">
+              <h2 className="font-bold text-base">Plans and eligibility</h2>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={s.cloudFrontFree} className="mt-1"
+                  onChange={e => workload({cloudFrontFree:e.target.checked})} />
+                Apply the CloudFront monthly grant of 1 TB and 10M requests
+              </label>
+              <label className="block font-semibold">
+                Cloudflare Pro billing
+                <select className="block w-full rounded-lg mt-2 p-2 calc-panel" value={s.proBilling}
+                  onChange={e => workload({proBilling:e.target.value === 'annual' ? 'annual' : 'monthly'})}>
+                  <option value="monthly">Monthly · $25/mo</option>
+                  <option value="annual">Annual · $240/yr</option>
+                </select>
+              </label>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={s.proEligible} className="mt-1"
+                  onChange={e => workload({proEligible:e.target.checked})} />
+                My traffic qualifies for Cloudflare Pro at the base fee without paid add-ons
+              </label>
+              {needsQuote && <label className="block font-semibold">
+                Fastly all-in quote (USD/month)
+                <input key={[s.region,s.gb,s.requests].join('-')} type="number" min="0.01" step="0.01" max="1000000000"
+                  inputMode="decimal" placeholder="Enter quote" defaultValue={s.fastlyQuote ?? ''}
+                  className="mt-2 w-full p-2 rounded-lg calc-panel invalid:text-red-500"
+                  onChange={({currentTarget: field}) => workload({fastlyQuote:
+                    field.validity.valid && field.value ? field.valueAsNumber : null})} />
+              </label>}
+              <p className="text-xs leading-relaxed calc-text-secondary">
+                Changing the traffic volume or region resets the Fastly quote and Cloudflare confirmation.
+                Fastly needs a quote above 20 TB or 200M requests.
+              </p>
+            </section>
           </div>
-
-          {/* Right: Results */}
-          <div className="md:col-span-1 lg:col-span-3 space-y-6 lg:sticky lg:top-28" aria-live="polite" role="region" aria-label="Calculation results">
-            {/* Cloudflare callout */}
-            {results.cloudflare.monthly < results.cloudfront.monthly && (
-              <div className="rounded-2xl p-6 relative overflow-hidden"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(246,130,31,0.08) 0%, rgba(0,212,255,0.06) 100%)',
-                  border: '1px solid rgba(246,130,31,0.25)',
-                }}>
-                <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full blur-3xl opacity-20" style={{ background: '#F6821F' }} />
-                <div className="relative flex items-center gap-4">
-                  <span className="text-3xl">🔥</span>
-                  <div>
-                    <div className="text-sm font-bold mb-1" style={{ color: '#F6821F' }}>
-                      Cloudflare saves {fmt(results.cloudfront.monthly - results.cloudflare.monthly)}/mo vs CloudFront
-                    </div>
-                    <div className="text-xs calc-text-secondary">
-                      At {fmtBW(bandwidthGB)}/mo, Cloudflare&apos;s zero-egress model saves you
-                      <span className="font-bold" style={{ color: '#F6821F' }}> {fmt((results.cloudfront.annual - results.cloudflare.annual))}/year</span>.
-                      {results.breakEvenGB > 0 && (
-                        <> Cloudflare becomes cheaper than CloudFront at ~{fmtBW(results.breakEvenGB)}/mo.</>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* BunnyCDN callout */}
-            {results.bunny.monthly < results.cloudfront.monthly && bandwidthGB <= 100_000 && (
-              <div className="rounded-2xl p-4"
-                style={{ background: 'rgba(255,140,0,0.04)', border: '1px solid rgba(255,140,0,0.15)' }}>
-                <div className="flex items-center gap-3">
-                  <span className="text-xl">🐰</span>
-                  <div className="text-xs calc-text-secondary">
-                    <span className="font-bold" style={{ color: '#FF8C00' }}>BunnyCDN budget pick:</span> At {fmtBW(bandwidthGB)}, BunnyCDN costs just {fmt(results.bunny.monthly)}/mo — the cheapest per-GB option for small-to-medium sites with no request fees.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Sorted bar chart */}
-            <div className="rounded-2xl p-6 calc-panel">
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] mb-5 calc-text-muted">
-                Monthly CDN Cost (sorted cheapest first)
-              </h3>
-              <div className="space-y-3">
-                {results.providers.map((provider, i) => {
-                  const pct = maxCost > 0 ? (provider.monthly / maxCost) * 100 : 0;
-                  const isCheapest = i === 0;
-                  return (
-                    <div key={provider.name}>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <div className="flex items-center gap-2">
-                          {isCheapest && <span className="text-sm">🏆</span>}
-                          <span className="text-sm font-semibold" style={{ color: isCheapest ? '#4ade80' : 'var(--text-primary)' }}>
-                            {provider.name}
-                          </span>
-                        </div>
-                        <span className="text-sm font-bold font-mono" style={{ color: isCheapest ? '#4ade80' : provider.color }}>
-                          {fmt(provider.monthly)}/mo
-                        </span>
-                      </div>
-                      <div className="h-2.5 rounded-full overflow-hidden calc-bar-bg">
-                        <div className="h-full rounded-full transition-all duration-700"
-                          style={{ width: `${Math.max(2, pct)}%`, background: isCheapest ? '#4ade80' : provider.color + 'AA' }} />
-                      </div>
-                      <div className="flex justify-between mt-1 text-[10px] calc-text-muted">
-                        <span>
-                          BW: {fmt(provider.bandwidthCost)}
-                          {provider.requestCost > 0 && ` · Req: ${fmt(provider.requestCost)}`}
-                          {provider.baseCost > 0 && ` · Base: ${fmt(provider.baseCost)}`}
-                        </span>
-                        <span>{fmt(provider.annual)}/yr</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          <div id="cdn-results" className="lg:col-span-3 min-w-0 scroll-mt-24 space-y-5" role="region" aria-label="Calculation results" aria-live="polite">
+            <div className="rounded-2xl p-5 calc-highlight calc-text-primary">
+              <p className="text-xs uppercase font-semibold tracking-widest mb-2">Lowest eligible estimate</p>
+              <h2 className="text-xl font-bold">{winners.map(p => p.name).join(' · ')}</h2>
+              <p className="text-2xl font-bold mt-1 break-words">{fmt(lowest)}<span className="text-sm">/mo</span></p>
+              <p className="text-sm mt-2 calc-text-secondary">
+                {count(s.gb)} GB · {count(s.requests)} HTTPS requests · {s.region === 'US' ? 'United States' : 'Europe'}
+              </p>
+              {providers.some(p => p.monthly === null) && <p className="mt-2 text-sm">
+                Excluded pending confirmation or quote — {providers.filter(p => p.monthly === null).map(p => p.name).join(', ')}.
+              </p>}
+              {s.proEligible && <p className="text-sm mt-2">
+                {cents(base) < cents(cloudFrontTotal)
+                  ? 'The Pro base price is ' + fmt(cloudFrontTotal - base) + ' below CloudFront per month. '
+                  : 'The Pro base price does not beat CloudFront at this volume. '}
+                {breakEvenGB && 'At constant requests, CloudFront exceeds that fee from ' + count(breakEvenGB) + ' GB, assuming the same eligibility.'}
+              </p>}
             </div>
 
-            {/* Annual projection grid */}
-            <div className="rounded-2xl p-6 calc-panel">
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] mb-4 calc-text-muted">
-                Annual Cost Projection
-              </h3>
+            <section className="rounded-2xl p-5 calc-panel space-y-5">
+              <h2 className="font-bold calc-text-primary">Monthly delivery costs</h2>
+              {providers.map(p => (
+                <div key={p.id} data-provider={p.id}>
+                  <div className="flex flex-wrap gap-2 justify-between text-sm font-semibold calc-text-primary">
+                    <span>{p.name}{winners.includes(p) && ' · Lowest'}</span>
+                    <span>{p.monthly !== null ? fmt(p.monthly) + '/mo' : p.id === 'cloudflare' ? fmt(base) + ' base only' : 'Quote needed'}</span>
+                  </div>
+                  {p.monthly !== null && <div className="my-2 h-2.5 rounded-full calc-bar-bg">
+                    <div className="h-full rounded-full" style={{width: (highest > 0 ? p.monthly / highest * 100 : 0) + '%', background:p.color}} />
+                  </div>}
+                  <p className="mt-1 text-xs leading-relaxed calc-text-secondary">
+                    {p.note}
+                    {p.id === 'frontDoor' && (s.gb > 150_000 || s.requests > 250_000_000) &&
+                      ' This volume uses the Azure Retail Prices API estimate. Microsoft asks customers to confirm high-volume pricing with sales.'}
+                  </p>
+                </div>
+              ))}
+            </section>
+
+            <section className="rounded-2xl p-5 calc-panel text-sm calc-text-primary">
+              <h2 className="font-bold mb-3 text-base">Cost breakdown and annual projection</h2>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="calc-border-row">
-                      {['Provider', 'Bandwidth', 'Requests', 'Base Fee', 'Monthly', 'Annual'].map(h => (
-                        <th key={h} className="pb-3 text-left font-bold uppercase tracking-wider calc-text-muted">{h}</th>
-                      ))}
+                <table className="w-full text-xs text-right whitespace-nowrap">
+                  <thead><tr>{['Provider','Data','Requests','Base or top-up','Monthly','Annual'].map(h =>
+                    <th key={h} className="py-3 px-2">{h}</th>)}</tr></thead>
+                  <tbody>{providers.map(p => (
+                    <tr key={p.id} className="calc-border-row">
+                      <th scope="row" className="py-3 text-left">{p.name}</th>
+                      {p.monthly === null ? <td colSpan={5}>{p.id === 'fastly' ? 'Quote needed' : 'Confirm eligibility'}</td> :
+                        <>
+                          {p.id === 'fastly' && needsQuote ? <td colSpan={3}>All-in quote</td> :
+                            [p.bandwidth,p.request,p.fee].map((cost,i) => <td key={i} className="px-2">{fmt(cost)}</td>)}
+                          <td className="px-2 font-bold">{fmt(p.monthly)}</td><td className="px-2">{fmt(p.monthly*12)}</td>
+                        </>}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {results.providers.map((p, i) => (
-                      <tr key={p.name} className="calc-border-row">
-                        <td className="py-2.5 font-semibold" style={{ color: i === 0 ? '#4ade80' : p.color }}>
-                          {i === 0 && '🏆 '}{p.name}
-                        </td>
-                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(p.bandwidthCost)}</td>
-                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(p.requestCost)}</td>
-                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(p.baseCost)}</td>
-                        <td className="py-2.5 font-mono font-bold calc-text-primary">{fmt(p.monthly)}</td>
-                        <td className="py-2.5 font-mono calc-text-secondary">{fmt(p.annual)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
+                  ))}</tbody>
                 </table>
               </div>
-            </div>
+              <p className="mt-2 text-xs calc-text-secondary">USD at constant usage. Minimums add only the shortfall. Annual totals use unrounded monthly estimates.</p>
+            </section>
 
-            {/* When to use guide */}
-            <div className="rounded-2xl p-6 calc-panel">
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] mb-4 calc-text-muted">
-                When to Use Each Provider
-              </h3>
-              <div className="space-y-3">
-                {results.providers.map(p => (
-                  <div key={p.name} className="flex items-start gap-3 p-3 rounded-xl calc-bar-bg">
-                    <div className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0" style={{ background: p.color }} />
-                    <div>
-                      <span className="text-xs font-bold" style={{ color: p.color }}>{p.name}: </span>
-                      <span className="text-xs calc-text-secondary">{p.bestFor}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Pro tips */}
-            <div className="rounded-2xl p-6"
-              style={{ background: 'rgba(0,212,255,0.04)', border: '1px solid rgba(0,212,255,0.2)' }}>
-              <h3 className="text-xs font-bold uppercase tracking-[0.2em] mb-4 calc-text-cyan">
-                💡 CDN Optimization Tips
-              </h3>
-              <div className="space-y-3 text-xs calc-text-secondary">
-                {[
-                  { tip: 'Maximize cache hit ratio', detail: 'Set proper Cache-Control headers. Static assets: max-age=31536000,immutable. API: max-age=300,stale-while-revalidate=60.' },
-                  { tip: 'Enable compression', detail: 'Brotli/gzip reduces text content by 60–80%. Most CDNs handle this automatically — just ensure your origin allows it.' },
-                  { tip: 'Consider multi-CDN', detail: 'Use Cloudflare for bandwidth-heavy assets + CloudFront for AWS-integrated dynamic content. DNS-level switching.' },
-                  { tip: 'Negotiate enterprise pricing', detail: 'At 100TB+/mo, all providers offer custom contracts. CloudFront committed pricing can drop to $0.006/GB.' },
-                ].map(({ tip, detail }) => (
-                  <div key={tip} className="flex items-start gap-2">
-                    <span className="calc-text-cyan">→</span>
-                    <div><span className="font-bold calc-text-primary">{tip}: </span>{detail}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Newsletter CTA */}
-            <NewsletterCard
-              headline="CDN pricing changes. We track it."
-              description="Get alerts when CDN providers update pricing or launch new tiers."
-            />
-
-            {/* Pricing notes */}
-            <div className="rounded-2xl p-5 calc-panel">
-              <div className="text-xs font-bold uppercase tracking-widest mb-2 calc-text-muted">
-                Pricing Notes
-              </div>
-              <ul className="text-xs space-y-1.5 calc-text-muted">
-                <li>• CloudFront: US/EU egress pricing shown. Asia/SA/ME costs 20–50% more</li>
-                <li>• Cloudflare Pro: $20/mo minimum. Business ($200/mo) and Enterprise (custom) tiers available</li>
-                <li>• Fastly: US/EU pricing. $50/mo minimum spend</li>
-                <li>• BunnyCDN: Blended rate of $0.015/GB (US/EU $0.01, Asia $0.03)</li>
-                <li>• Origin server, compute, and WAF costs not included</li>
-                <li>• Prices updated Q1 2026 — verify at provider pricing pages</li>
-              </ul>
-            </div>
+            <section className="rounded-2xl p-5 calc-panel space-y-3 text-sm calc-text-secondary">
+              <h2 className="font-bold text-base calc-text-primary">Choosing a plan</h2>
+              {faq.map(([question,answer]) => <details key={question}>
+                <summary className="font-semibold cursor-pointer calc-text-primary">{question}</summary><p className="mt-2">{answer}</p>
+              </details>)}
+              <details>
+                <summary className="font-semibold cursor-pointer calc-text-primary">Pricing sources and assumptions</summary>
+                <div className="mt-3 space-y-3 leading-relaxed [&_a]:underline">
+                  <p>January 2027 list rates for one region and HTTPS GET or HEAD requests. Excludes taxes, origin charges, edge compute, optional security and support.</p>
+                  <p><a href="https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/">CloudFront</a> uses the pay-as-you-go schedule and region-specific HTTPS rates. The estimate deducts the unused 1 TB grant as 1,024 GB before applying paid tiers.</p>
+                  <p><a href="https://azure.microsoft.com/en-us/pricing/details/frontdoor/">Front Door Standard</a> uses the full precision of <a href="https://prices.azure.com/api/retail/prices?$filter=serviceName%20eq%20%27Azure%20Front%20Door%20Service%27">Azure Retail Prices</a> for Zone 1 or 6. Assumes a full month and no chargeable traffic to the origin. Confirm rates above 150 TB or 250M requests.</p>
+                  <p><a href="https://www.cloudflare.com/plans/">Cloudflare Pro</a> is an optional comparison for eligible sites. Confirm content and service terms with the provider.</p>
+                  <p><a href="https://www.fastly.com/pricing">Fastly</a> includes 100 GB and 1M requests. Check any minimum in your contract. Presets and non-AWS tiers use 1,000 GB per TB.</p>
+                  <p><a href="https://bunny.net/pricing/cdn/">Bunny Standard</a> and <a href="https://www.keycdn.com/pricing">KeyCDN</a> use Europe and North America pricing with no request charges. Ask for volume terms above 100 TB.</p>
+                  <p>For cacheable assets, measure compressed payloads and tune expiration times. Private responses need separate caching rules.</p>
+                </div>
+              </details>
+            </section>
+            <NewsletterCard headline="CDN pricing in context" description="Get practical guides to traffic costs and cloud pricing." />
           </div>
         </div>
 
@@ -624,13 +230,13 @@ export default function CDNCostCalculator() {
                 <span className="text-2xl">{r.icon}</span>
                 <div>
                   <div className="text-sm font-semibold mb-0.5 group-hover:text-cyan-400 transition-colors calc-text-primary">{r.title}</div>
-                  <div className="text-xs calc-text-muted">{r.desc}</div>
+                  <div className="text-xs calc-text-secondary">{r.desc}</div>
                 </div>
               </Link>
             ))}
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
