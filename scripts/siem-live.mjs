@@ -19,22 +19,22 @@ export function rateMatches(markers, texts, kind = ts.ScriptKind.JS) {
         else fields.set(key, prop.initializer);
       }
       const id = fields.get('id');
-      if (id && ts.isStringLiteral(id) && markers.some(m => m.platform === id.text)) {
+      if (fields.has('model') && id && ts.isStringLiteral(id) && markers.some(m => m.platform === id.text)) {
         records.set(id.text, ambiguous || records.has(id.text) ? null : fields);
       }
     }
     ts.forEachChild(node, visit);
   }
   for (const text of texts) {
-    if (!text.includes('pricePerGB')) continue;
+    if (!markers.some(m => text.includes(m.field))) continue;
     const file = ts.createSourceFile('calculator', text, ts.ScriptTarget.Latest, false, kind);
     if (file.parseDiagnostics.length) return markers.map(() => false);
     visit(file);
   }
-  return markers.map(({ platform, field, value }) => {
+  return markers.map(({ platform, field, value, model = 'per-gb' }) => {
     const record = records.get(platform);
     const rate = record?.get(field);
-    return record?.get('model')?.text === 'per-gb' && !!rate && ts.isNumericLiteral(rate)
+    return record?.get('model')?.text === model && !!rate && ts.isNumericLiteral(rate)
       && /^\d+(?:\.\d+)?$/.test(value) && Number(rate.text) === Number(value);
   });
 }

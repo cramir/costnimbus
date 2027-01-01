@@ -35,7 +35,8 @@ test('each SIEM rate change is detected even with the old rate in comments or an
   const {markers, repoFile} = JSON.parse(fs.readFileSync(path.join(scripts, 'rate-manifest.json')));
   const source = fs.readFileSync(path.join(scripts, '..', repoFile), 'utf8');
   const check = text => rateMatches(markers, [text], ts.ScriptKind.TSX);
-  assert.deepEqual(check(source), Array(5).fill(true));
+  assert.equal(markers.length, 16);
+  assert.deepEqual(check(source), markers.map(() => true));
   for (const [i,m] of markers.entries()) {
     const field = m.field + ': ' + m.value;
     const changed = source.replace(field, m.field + ': 876.54 /* ' + field + ' */');
