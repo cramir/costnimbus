@@ -1,15 +1,42 @@
+import ts from 'typescript';
+
 // Shared by deploy verification and the rate watcher. Never execute remote code.
 const NEXT_CHUNK = /^\/_next\/static\/(?:immutable\/)?chunks\/.+\.js$/;
 const MAX_CHUNKS = 25;
 const BATCH_SIZE = 5;
 
-export function hasRate(text, value) {
-  // Match 4.30 as 4.3, and 0.10 as .1, without accepting 14.30 or 4.31.
-  const n = Number(value);
-  if (!Number.isFinite(n) || n < 0 || value === '') return false;
-  const literal = String(n).replace(/^0\./, '0?.').replace('.', '\\.');
-  const zeros = Number.isInteger(n) ? '(?:\\.0+)?' : '0*';
-  return new RegExp('(?<![\\w.-])' + literal + zeros + '(?![\\w.])').test(text);
+// Read only literal properties of the platform records, in TSX or in built
+// JavaScript. Never execute a remote bundle. Fail closed on ambiguous results.
+export function rateMatches(markers, texts, kind = ts.ScriptKind.JS) {
+  const records = new Map();
+  function visit(node) {
+    if (ts.isObjectLiteralExpression(node)) {
+      const fields = new Map();
+      let ambiguous = false;
+      for (const prop of node.properties) {
+        const key = prop.name?.text;
+        if (!ts.isPropertyAssignment(prop) || !key || fields.has(key)) ambiguous = true;
+        else fields.set(key, prop.initializer);
+      }
+      const id = fields.get('id');
+      if (id && ts.isStringLiteral(id) && markers.some(m => m.platform === id.text)) {
+        records.set(id.text, ambiguous || records.has(id.text) ? null : fields);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  for (const text of texts) {
+    if (!text.includes('pricePerGB')) continue;
+    const file = ts.createSourceFile('calculator', text, ts.ScriptTarget.Latest, false, kind);
+    if (file.parseDiagnostics.length) return markers.map(() => false);
+    visit(file);
+  }
+  return markers.map(({ platform, field, value }) => {
+    const record = records.get(platform);
+    const rate = record?.get(field);
+    return record?.get('model')?.text === 'per-gb' && !!rate && ts.isNumericLiteral(rate)
+      && /^\d+(?:\.\d+)?$/.test(value) && Number(rate.text) === Number(value);
+  });
 }
 
 function chunkUrls(html, page) {
@@ -78,6 +105,7 @@ export async function fetchLive(manifest, signal = AbortSignal.timeout(30000)) {
     }
     // A complete fetch can still reveal rate drift. Never compare a partial set.
     if (result.failed) return result;
+    result.bundles = bodies;
     result.body = bodies.join('\n');
     result.verified = true;
   } catch (e) {

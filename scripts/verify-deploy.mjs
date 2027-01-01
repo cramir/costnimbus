@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchLive, hasRate, checkFeed } from './siem-live.mjs';
+import { fetchLive, rateMatches, checkFeed } from './siem-live.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'rate-manifest.json'), 'utf8'));
@@ -29,7 +29,8 @@ async function attempt() {
   };
   if (live.error) result.pageError = live.error;
   if (live.verified) {
-    for (const m of MANIFEST.markers) result.markers[m.label] = hasRate(live.body, m.value);
+    const matches = rateMatches(MANIFEST.markers, live.bundles);
+    MANIFEST.markers.forEach((m, i) => { result.markers[m.label] = matches[i]; });
   }
   try {
     result.feed = await checkFeed(MANIFEST, signal);

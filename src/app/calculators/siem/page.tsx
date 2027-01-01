@@ -5,12 +5,13 @@ import Breadcrumb from '@/components/breadcrumb';
 import NewsletterCard from '@/components/newsletter-card';
 
 interface SIEMPlatform {
+  id: 'splunk' | 'sentinel' | 'elastic' | 'wazuh';
   name: string;
   color: string;
   logo: string;
   model: 'per-gb' | 'per-day' | 'per-host' | 'open-source';
   pricePerGB?: number;       // per GB ingested
-  pricePerDay?: number;      // per GB/day indexed
+  pricePerGBAt100?: number; // same unit as pricePerGB, at 100+ GB/day
   pricePerHost?: number;     // per monitored host/month
   retentionModel: 'included' | 'extra' | 'storage-only';
   computeCostMonth?: number; // self-hosted compute baseline
@@ -26,25 +27,29 @@ const HOURLY_RATE = 150; // $150/hr engineering time
 
 const PLATFORMS: SIEMPlatform[] = [
   {
-    name: 'Splunk Enterprise',
+    id: 'splunk',
+    name: 'Splunk Cloud + Enterprise Security',
     color: '#65A637',
     logo: '🟢',
     model: 'per-gb',
     pricePerGB: 206.62,    // Splunk Cloud list, 50-99 GB/day band incl. Enterprise Security: (platform $1,265.00 + ES $1,214.40)/12 per GB-day-month. Sourced 2026-11-27 (S1/S3). 100-199 band: $147.58
+    pricePerGBAt100: 147.58,
     retentionModel: 'included',
     fteCostFraction: 40,   // 40 hrs/month
     storagePricePerGBMonth: 0,
     retentionIncludedDays: 90,
-    tagline: 'Industry standard — powerful but expensive at scale',
-    hiddenCosts: ['Professional services ($50K+ typical)', 'Infrastructure (self-hosted)', 'Training and certification', 'Premium support contracts'],
-    strengths: ['Most integrations (2,400+)', 'SPL query language', 'Mature ecosystem', 'On-prem or cloud'],
+    tagline: 'Modeled with 90 days of searchable storage',
+    hiddenCosts: ['Professional services', 'Additional retention', 'Training and certification', 'Premium support contracts'],
+    strengths: ['Most integrations (2,400+)', 'SPL query language', 'Mature ecosystem'],
   },
   {
+    id: 'sentinel',
     name: 'Microsoft Sentinel',
     color: '#00A4EF',
     logo: '🔵',
     model: 'per-gb',
     pricePerGB: 4.30,      // Pay-as-you-go $4.30/GB (Microsoft Learn + Spectrum, sourced 2026-11-27). Commitment tier at 100+ GB/day: $2.96/GB effective, applied in calcTCO
+    pricePerGBAt100: 2.96,
     retentionModel: 'extra',
     fteCostFraction: 20,
     storagePricePerGBMonth: 0.10, // Long-term retention beyond the included 90 days (Microsoft Learn, sourced 2026-11-27)
@@ -54,6 +59,7 @@ const PLATFORMS: SIEMPlatform[] = [
     strengths: ['Native Microsoft integration', 'KQL query language', 'Built-in SOAR (Playbooks)', 'UEBA included'],
   },
   {
+    id: 'elastic',
     name: 'Elastic SIEM',
     color: '#FEC514',
     logo: '🟡',
@@ -69,6 +75,7 @@ const PLATFORMS: SIEMPlatform[] = [
     strengths: ['Full-text search power', 'Open-source core', 'EQL detection language', 'Scalable architecture'],
   },
   {
+    id: 'wazuh',
     name: 'Wazuh (Open Source)',
     color: '#3EADCF',
     logo: '🩵',
@@ -91,14 +98,14 @@ function calcTCO(p: SIEMPlatform, gbPerDay: number, agents: number, retentionDay
   let licenseCost = 0;
   if (p.model === 'per-gb') {
     // Splunk: per GB/day annualized to monthly
-    if (p.name.includes('Splunk')) {
+    if (p.id === 'splunk') {
       // 100-199 GB/day band runs cheaper: platform $1,012.00 + ES $759.00 = $1,771.00/GB-day-year -> $147.58/GB-day-month (S1/S3, sourced 2026-11-27)
-      const splunkBandRate = gbPerDay >= 100 ? 147.58 : p.pricePerGB!;
+      const splunkBandRate = gbPerDay >= 100 ? p.pricePerGBAt100! : p.pricePerGB!;
       licenseCost = gbPerDay * splunkBandRate;
     } else {
       // Sentinel commitment tier: 100+ GB/day at $296/day = $2.96/GB effective (sourced 2026-11-27)
-      const commitmentTier = p.name.includes('Sentinel') && gbPerDay >= 100;
-      licenseCost = gbPerMonth * (commitmentTier ? 2.96 : p.pricePerGB!);
+      const commitmentTier = p.id === 'sentinel' && gbPerDay >= 100;
+      licenseCost = gbPerMonth * (commitmentTier ? p.pricePerGBAt100! : p.pricePerGB!);
     }
   } else if (p.model === 'per-host') {
     licenseCost = agents * p.pricePerHost!;
@@ -130,7 +137,7 @@ export default function SIEMCalculator() {
   );
 
   const cheapest = results.reduce((a, b) => a.tco.total < b.tco.total ? a : b);
-  const splunkCost = results.find(r => r.name.includes('Splunk'))!.tco.total;
+  const splunkCost = results.find(r => r.id === 'splunk')!.tco.total;
 
   const fmt = (n: number) => `$${Math.round(n).toLocaleString()}`;
   const fmtK = (n: number) => n >= 1000 ? `$${(n / 1000).toFixed(1)}k` : fmt(n);
@@ -253,7 +260,7 @@ export default function SIEMCalculator() {
             <div className="text-2xl font-bold mb-2 calc-text-green">
               {fmtK(cheapest.tco.total)}<span className="text-sm font-normal calc-text-muted">/mo</span>
             </div>
-            {cheapest.name !== 'Splunk Enterprise' && (
+            {cheapest.tco.total < splunkCost && (
               <div className="text-xs calc-text-secondary">
                 Saves {fmtK(splunkCost - cheapest.tco.total)}/mo vs Splunk
                 <span className="ml-2 font-bold calc-text-green">
@@ -265,12 +272,12 @@ export default function SIEMCalculator() {
         </div>
 
         {/* Right: Results */}
-        <div className="space-y-5" aria-live="polite" role="region" aria-label="Calculation results">
+        <div className="min-w-0 space-y-5" aria-live="polite" role="region" aria-label="Calculation results">
           {results.map((r) => {
-            const isWinner = r.name === cheapest.name;
-            const expanded = showHidden === r.name;
+            const isWinner = r.id === cheapest.id;
+            const expanded = showHidden === r.id;
             return (
-              <div key={r.name}
+              <div key={r.id}
                 className="rounded-2xl p-[1px] transition-all duration-300"
                 style={{
                   background: isWinner
@@ -279,8 +286,8 @@ export default function SIEMCalculator() {
                 }}>
                 <div className="rounded-2xl p-6 calc-bg-card">
                   {/* Header row */}
-                  <div className="flex items-start justify-between mb-5">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
+                    <div className="flex flex-1 items-center gap-3">
                       <span className="text-2xl">{r.logo}</span>
                       <div>
                         <div className="font-bold text-lg" style={{ fontFamily: 'var(--font-space-grotesk)', color: r.color }}>
@@ -289,7 +296,7 @@ export default function SIEMCalculator() {
                         <div className="text-xs mt-0.5 calc-text-muted">{r.tagline}</div>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="ml-auto text-right">
                       <div className="text-3xl font-extrabold" style={{
                         fontFamily: 'var(--font-space-grotesk)',
                         color: isWinner ? '#4ade80' : 'var(--text-primary)',
@@ -313,6 +320,21 @@ export default function SIEMCalculator() {
                     <CostTile label="Engineering" value={fmtK(r.tco.fteCost)} color="#f87171"
                       note={`${r.fteCostFraction}h/mo`} />
                   </div>
+
+                  {r.id === 'splunk' && (
+                    <div className="mb-5 text-sm calc-text-secondary">
+                      <p className="calc-text-primary">
+                        {fmt(r.tco.licenseCost)} license + {fmt(r.tco.fteCost)} platform care
+                        {' '}({r.fteCostFraction} hours × {fmt(HOURLY_RATE)}) = <strong>{fmt(r.tco.total)}/month</strong>
+                      </p>
+                      {(gbPerDay < 50 || gbPerDay >= 200) && (
+                        <p className="mt-1">Outside 50–199 GB/day, this estimate uses the nearest modeled rate.</p>
+                      )}
+                      {retentionDays > r.retentionIncludedDays && (
+                        <p className="mt-1">Storage beyond {r.retentionIncludedDays} days is excluded.</p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Visual bar */}
                   <div className="flex rounded-lg overflow-hidden h-2 mb-5">
@@ -339,7 +361,7 @@ export default function SIEMCalculator() {
                   </div>
 
                   <button
-                    onClick={() => setShowHidden(expanded ? null : r.name)}
+                    onClick={() => setShowHidden(expanded ? null : r.id)}
                     className="text-xs flex items-center gap-1.5 transition-colors"
                     style={{ color: expanded ? 'var(--accent-cyan)' : 'var(--text-muted)' }}>
                     <span>{expanded ? '▾' : '▸'}</span>
@@ -378,7 +400,7 @@ export default function SIEMCalculator() {
                   <tr className="calc-border-row">
                     <th className="px-4 py-3 text-left text-xs font-semibold calc-text-muted">Scenario</th>
                     {PLATFORMS.map(p => (
-                      <th key={p.name} className="px-4 py-3 text-right text-xs font-semibold" style={{ color: p.color }}>
+                      <th key={p.id} className="px-4 py-3 text-right text-xs font-semibold" style={{ color: p.color }}>
                         {p.name.split(' ')[0]}
                       </th>
                     ))}

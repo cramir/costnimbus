@@ -1,30 +1,28 @@
 #!/usr/bin/env node
 // Monthly rate-drift watcher (pipeline improvement P1, approved 2026-11-29).
 // Compares three layers and reports drift:
-//   1. repo: the calculator source must contain every manifest value
-//   2. live: the deployed site chunks must serve every manifest value
+//   1. repo: the calculator source must bind every rate to the expected platform field
+//   2. live: the deployed site chunks must contain those same platform fields
 //   3. dataset: the latest price-index entry must match the manifest
 // Usage:
 //   node scripts/check-rate-drift.mjs            report only
 //   node scripts/check-rate-drift.mjs --record   append a dated dataset entry when the manifest differs from the latest entry
-// Exit codes: 0 = clean (or drift recorded), 1 = repo or live mismatch (broken state).
+// Exit codes: 0 = clean (or drift recorded), 1 = repo or live mismatch, 2 = index differs in report mode.
 import fs from 'node:fs';
+import ts from 'typescript';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchLive, hasRate } from './siem-live.mjs';
+import { fetchLive, rateMatches } from './siem-live.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'rate-manifest.json'), 'utf8'));
 const DATASET = process.env.PRICE_INDEX_DATASET || path.join(homedir(), '.openclaw/workspace-content/data/siem-price-index.json');
 const RECORD = process.argv.includes('--record');
 
-function checkText(text) {
-  const missing = [];
-  for (const m of MANIFEST.markers) {
-    if (!hasRate(text, m.value)) missing.push(m.label + ' (' + m.value + ')');
-  }
-  return missing;
+function missingRates(texts, kind) {
+  const matches = rateMatches(MANIFEST.markers, texts, kind);
+  return MANIFEST.markers.filter((_, i) => !matches[i]).map(m => m.label + ' (' + m.value + ')');
 }
 
 function loadDataset() {
@@ -61,9 +59,10 @@ function recordEntry(dataset, liveMissing) {
   return entry;
 }
 
-const repoMissing = checkText(fs.readFileSync(path.join(ROOT, MANIFEST.repoFile), 'utf8'));
+const source = fs.readFileSync(path.join(ROOT, MANIFEST.repoFile), 'utf8');
+const repoMissing = missingRates([source], ts.ScriptKind.TSX);
 const live = await fetchLive(MANIFEST);
-const liveMissing = live.verified ? checkText(live.body) : null;
+const liveMissing = live.verified ? missingRates(live.bundles) : null;
 const dataset = loadDataset();
 const diff = datasetDiff(dataset);
 const report = {
@@ -72,7 +71,8 @@ const report = {
   repoMissing: repoMissing,
   live: {
     status: live.status, chunks: live.chunkCount, loaded: live.loaded, failed: live.failed,
-    verified: live.verified, missing: liveMissing, error: live.error,
+    verified: live.verified, ratesMatch: live.verified ? liveMissing.length === 0 : null,
+    missing: liveMissing, error: live.error,
   },
   dataset: { path: DATASET, changed: diff.changed, latestDate: diff.latest ? diff.latest.date : null },
 };
@@ -81,4 +81,4 @@ if (RECORD && !broken && diff.changed.length > 0) {
   report.recorded = recordEntry(dataset, liveMissing);
 }
 console.log(JSON.stringify(report, null, 2));
-process.exit(broken ? 1 : 0);
+process.exitCode = broken ? 1 : !RECORD && diff.changed.length ? 2 : 0;

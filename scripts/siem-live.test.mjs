@@ -5,7 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkFeed, fetchLive, hasRate } from './siem-live.mjs';
+import ts from 'typescript';
+import { checkFeed, fetchLive, rateMatches } from './siem-live.mjs';
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const manifest = { site: 'https://example.invalid', page: '/siem/' };
@@ -13,12 +14,34 @@ const js = '/_next/static/immutable/chunks/rate.js';
 const tag = src => `<script src="${src}"></script>`;
 const response = (text, type, status = 200) => new Response(text, { status, headers: { 'content-type': type } });
 
-test('matches full decimal rates including minified literals', () => {
-  for (const v of ['.1', '0.1', '0.10']) assert.ok(hasRate('rate:' + v, '0.10'));
-  assert.ok(hasRate('rate:4.3,', '4.30'));
-  assert.ok(hasRate('4.30;', '4.30'));
-  for (const v of ['14.3', '14.30', '34.30', '3.4.30', '4.31', '4.301', '4.3e5', '-4.3']) assert.ok(!hasRate(v, '4.30'));
-  for (const v of ['10.1', '1.1', '.11']) assert.ok(!hasRate(v, '0.10'));
+const marker = {label:'sample', platform:'sentinel', field:'pricePerGB', value:'4.30'};
+const samplePlatform = price => `const platforms = [{id:'sentinel',model:'per-gb',pricePerGB:${price}}];`;
+
+test('rates must be unique literals on the named platform, including minified decimal amounts', () => {
+  function matches(price, value = '4.30') {
+    return rateMatches([{...marker, value}], [samplePlatform(price)])[0];
+  }
+  for (const v of ['.1', '0.1', '0.10']) assert.ok(matches(v, '0.10'));
+  for (const v of ['4.3','4.30']) assert.ok(matches(v));
+  for (const v of ['14.3', '14.30', '34.30', '3.4.30', '4.31', '4.301', '4.3e5', '-4.3', '"4.30"', '4.30+1', '4.3,pricePerGB:7', '4.3,...rates']) {
+    assert.ok(!matches(v), v);
+  }
+  for (const v of ['10.1', '1.1', '.11']) assert.ok(!matches(v, '0.10'));
+  assert.deepEqual(rateMatches([marker], [samplePlatform(4.3), samplePlatform(4.4)]), [false]);
+  assert.deepEqual(rateMatches([marker], ["/* " + samplePlatform(4.3) + " */"]), [false]);
+});
+
+test('each SIEM rate change is detected even with the old rate in comments or another platform', () => {
+  const {markers, repoFile} = JSON.parse(fs.readFileSync(path.join(scripts, 'rate-manifest.json')));
+  const source = fs.readFileSync(path.join(scripts, '..', repoFile), 'utf8');
+  const check = text => rateMatches(markers, [text], ts.ScriptKind.TSX);
+  assert.deepEqual(check(source), Array(5).fill(true));
+  for (const [i,m] of markers.entries()) {
+    const field = m.field + ': ' + m.value;
+    const changed = source.replace(field, m.field + ': 876.54 /* ' + field + ' */');
+    assert.notEqual(changed, source);
+    assert.deepEqual(check(changed), markers.map((_, n) => n !== i));
+  }
 });
 
 test('both Next layouts and deduplication with query strings', async t => {
@@ -102,20 +125,21 @@ test('--record writes only when both repository and live checks pass', t => {
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const dir = path.join(root, 'scripts');
   fs.mkdirSync(dir);
+  fs.symlinkSync(path.resolve(scripts, '../node_modules'), path.join(root, 'node_modules'), 'dir');
   for (const file of ['check-rate-drift.mjs','siem-live.mjs']) fs.copyFileSync(path.join(scripts, file), path.join(dir, file));
   const dataset = path.join(root, 'index.json');
   fs.writeFileSync(path.join(dir, 'rate-manifest.json'), JSON.stringify({
-    ...manifest, repoFile: 'rates', markers: [{label: 'sample', value: '4.30'}],
+    ...manifest, repoFile: 'rates', markers: [marker],
   }));
   for (const [repo, status, rate, expected] of [
     ['4.3', 503, '4.3', 1], ['4.31', 200, '4.3', 1],
     ['4.3', 200, '4.31', 1], ['4.3', 200, '4.3', 0],
   ]) {
-    fs.writeFileSync(path.join(root, 'rates'), repo);
+    fs.writeFileSync(path.join(root, 'rates'), samplePlatform(repo));
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
       process.argv.push('--record');
       globalThis.fetch = async url => url.endsWith('.js')
-        ? new Response('rate=${rate}', {status:${status},headers:{'content-type':'text/javascript'}})
+        ? new Response(${JSON.stringify(samplePlatform(rate))}, {status:${status},headers:{'content-type':'text/javascript'}})
         : new Response('${tag(js)}', {headers:{'content-type':'text/html'}});
       await import('./scripts/check-rate-drift.mjs');
     `], {cwd:root, env:{...process.env,PRICE_INDEX_DATASET:dataset},encoding:'utf8'});
@@ -124,6 +148,7 @@ test('--record writes only when both repository and live checks pass', t => {
     const {live, recorded} = JSON.parse(result.stdout);
     assert.equal(Boolean(recorded), expected===0);
     assert.equal(live.verified, status === 200);
+    assert.equal(live.ratesMatch, status === 200 ? rate === '4.3' : null);
     assert.equal(live.chunks, 1);
     assert.deepEqual([live.loaded, live.failed], status === 200 ? [1, 0] : [0, 1]);
     assert.deepEqual(live.missing, status !== 200 ? null : rate === '4.3' ? [] : ['sample (4.30)']);
