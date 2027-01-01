@@ -24,6 +24,25 @@ export function estimateNatCosts(scenario: Scenario) {
   const currentDataCost = NAT_PRICE_PER_GB * dataGB;
   const currentMonthly = currentHourCost + currentDataCost;
 
+  const shares = [
+    ['S3', s3Traffic], ['DynamoDB', dynTraffic], ['Other endpoint', otherEndpointTraffic],
+  ] as const;
+  const invalid = shares.find(([, value]) => !Number.isFinite(value) || value < 0 || value > 100);
+  const validShares = !invalid && remainingPct >= 0;
+  if (!validShares) {
+    const sharesError = invalid
+      ? `Enter a traffic share from 0% to 100% for ${invalid[0]}.`
+      : 'Traffic shares must add up to at most 100%.';
+    // No migration is applied. Keep the original bill and the full baseline
+    // traffic on NAT. The calculator displays hoursError beside the estimate.
+    return {
+      remainingPct: 100, natRetired: false, sharesError, hoursError: sharesError,
+      currentHourCost, currentDataCost, currentMonthly,
+      retainedNatHours: null, retainedNatData: null, interfaceHours: null, interfaceData: null,
+      optimizedMonthly: null, savings: null, savingsPercent: null,
+    };
+  }
+
   // Preserve explicit all-or-none scenarios. New estimates can model partial hours.
   const hours = 'remainingGatewayHours' in scenario
     ? scenario.remainingGatewayHours
@@ -46,7 +65,7 @@ export function estimateNatCosts(scenario: Scenario) {
   const savings = optimizedMonthly === null ? null : currentMonthly - optimizedMonthly;
 
   return {
-    remainingPct, natRetired, hoursError, currentHourCost, currentDataCost, currentMonthly,
+    remainingPct, natRetired, sharesError: null, hoursError, currentHourCost, currentDataCost, currentMonthly,
     retainedNatHours, retainedNatData, interfaceHours, interfaceData, optimizedMonthly, savings,
     savingsPercent: savings === null || currentMonthly === 0 ? null : 100 * savings / currentMonthly,
   };
